@@ -67,5 +67,7 @@ export interface EventData {
   hubId?: string
   /** Pix que já foram feitos. */
   done: Transfer[]
+  /** O que o grupo já sabe: os Pix da última imagem enviada ou, sem envio, de quando alguém pagou. */
+  told?: { by: 'sent' | 'paid'; transfers: Transfer[] }
   updatedAt: number
 }

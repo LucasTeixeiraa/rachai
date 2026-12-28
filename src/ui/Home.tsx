@@ -3,7 +3,8 @@ import { dateLabel, money, plural } from '../core/format'
 import { settle } from '../core/settle'
 import { calcEvent } from '../core/split'
 import type { EventData } from '../core/types'
-import { backupFile, newEvent, restoreBackup, saveEvent } from '../store'
+import { backupFile, deleteEvent, newEvent, restoreBackup, saveEvent } from '../store'
+import { DeleteEventSheet } from './DeleteEventSheet'
 import { EventSheet } from './EventSheet'
 import { Avatar, download, Icon, useNotice } from './kit'
 
@@ -24,6 +25,7 @@ function status(ev: EventData): string {
 
 export function Home({ events }: { events: EventData[] }) {
   const [creating, setCreating] = useState<EventData | null>(null)
+  const [deleting, setDeleting] = useState<EventData | null>(null)
   const [install, setInstall] = useState(installPrompt)
   const [notice, notify] = useNotice()
   const file = useRef<HTMLInputElement>(null)
@@ -67,6 +69,7 @@ export function Home({ events }: { events: EventData[] }) {
                   </span>
                   <span class="bill-sum"><b>{money(calcEvent(ev).total)}</b><small>{status(ev)}</small></span>
                 </a>
+                <button type="button" class="icon-btn" aria-label={`Excluir ${ev.name}`} onClick={() => setDeleting(ev)}><Icon name="trash" /></button>
               </li>
             ))}
           </ul>
@@ -83,9 +86,14 @@ export function Home({ events }: { events: EventData[] }) {
         </div>
         <p class="notice" role="status">{notice}</p>
       </footer>
+      {deleting && (
+        <DeleteEventSheet ev={deleting} onClose={() => setDeleting(null)}
+          onConfirm={() => { deleteEvent(deleting.id); setDeleting(null) }} />
+      )}
       {creating && (
-        <EventSheet event={creating} isNew onClose={() => setCreating(null)} onDelete={() => {}}
-          onSave={(ev) => { saveEvent(ev); location.hash = `#/e/${ev.id}` }} />
+        <EventSheet event={creating} isNew onClose={() => setCreating(null)} 
+          // replace: ocupa o lugar do passo do painel no histórico.
+          onSave={(ev) => { saveEvent(ev); location.replace(`#/e/${ev.id}`) }} />
       )}
     </div>
   )

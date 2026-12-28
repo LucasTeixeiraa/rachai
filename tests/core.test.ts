@@ -202,6 +202,6 @@ describe('entrada de valores', () => {
   it('lê dinheiro e percentual em português', () => {
     expect(digitsToCents('R$ 1.234,56')).toBe(123456)
     expect(parsePercent('12,5')).toBe(12.5)
-    expect(money(123456)).toBe('R$ 1.234,56')
+    expect(money(123456)).toBe('R$\u00a01.234,56')
   })
 })

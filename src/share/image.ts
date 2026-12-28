@@ -44,6 +44,22 @@ function clip(c: Ctx, s: string, font: string, max: number): string {
   return chars.join('').trimEnd() + '…'
 }
 
+/**
+ * Posição das colunas de valores, alinhadas à direita da imagem. Cada uma tem a
+ * largura do seu maior texto; `left` é onde a primeira começa, para cortar o
+ * nome no espaço que realmente sobra.
+ */
+function valueColumns(c: Ctx, cols: { font: string; texts: string[] }[], min: number): { x: number[]; left: number } {
+  const x: number[] = []
+  let right = W - PAD
+  for (const col of [...cols].reverse()) {
+    c.font = col.font
+    x.unshift(right)
+    right -= Math.max(min, ...col.texts.map((s) => c.measureText(s).width + 32))
+  }
+  return { x, left: right }
+}
+
 function wrap(c: Ctx, parts: string[], font: string, max: number): string[] {
   c.font = font
   const lines: string[] = []
@@ -144,8 +160,14 @@ function transferBlocks(c: Ctx, { ev, settlement, withPix }: ImageInput): Block[
   return [heading('Quem manda para quem'), ...list]
 }
 
-function peopleBlocks({ ev, calc }: ImageInput): Block[] {
-  const cols = [W - PAD - 440, W - PAD - 210, W - PAD]
+function peopleBlocks(c: Ctx, { ev, calc }: ImageInput): Block[] {
+  const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + amount(Math.abs(v))
+  const people = [...calc.people.values()]
+  const { x: cols, left } = valueColumns(c, [
+    { font: body(31), texts: ['Pagou', ...people.map((t) => amount(t.paid))] },
+    { font: body(31), texts: ['Consumiu', ...people.map((t) => amount(t.consumed))] },
+    { font: body(31, 700), texts: ['Saldo', ...people.map((t) => signed(t.balance))] },
+  ], 200)
   return [
     heading('Conta de cada um'),
     {
@@ -158,12 +180,11 @@ function peopleBlocks({ ev, calc }: ImageInput): Block[] {
       h: 74, draw: (c, y) => {
         const t = calc.people.get(p.id)!
         avatar(c, p, PAD + 24, y + 38, 24)
-        text(c, clip(c, p.name, body(32, 600), 300), PAD + 64, y + 49, body(32, 600), C.ink)
+        text(c, clip(c, p.name, body(32, 600), left - PAD - 64), PAD + 64, y + 49, body(32, 600), C.ink)
         text(c, amount(t.paid), cols[0]!, y + 49, body(31), C.ink, 'right')
         text(c, amount(t.consumed), cols[1]!, y + 49, body(31), C.ink, 'right')
         const color = t.balance > 0 ? C.credit : t.balance < 0 ? C.debit : C.soft
-        const sign = t.balance > 0 ? '+' : t.balance < 0 ? '−' : ''
-        text(c, sign + amount(Math.abs(t.balance)), cols[2]!, y + 49, body(31, 700), color, 'right')
+        text(c, signed(t.balance), cols[2]!, y + 49, body(31, 700), color, 'right')
         rule(c, y + 72)
       },
     })),
@@ -177,8 +198,14 @@ function billBlocks(c: Ctx, { ev, calc }: ImageInput): Block[] {
       const w = i.item.shares[p.id]!
       return `${p.name}${w !== 1 ? ` (${w}x)` : ''} ${amount(i.perPerson.get(p.id)!)}`
     }), small, INNER)
-  const cols = [W - PAD - 330, W - PAD - 175, W - PAD]
   const small = body(26)
+  const sums = calc.bills.flatMap((b) => [b, ...b.items])
+  const { x: cols, left } = valueColumns(c, [
+    { font: body(29), texts: sums.map((s) => amount(s.base)) },
+    { font: body(29), texts: sums.map((s) => amount(s.fee)) },
+    { font: display(34), texts: sums.map((s) => amount(s.total)) },
+  ], 150)
+  const room = left - PAD
   const labels = (c: Ctx, y: number) =>
     ['Valor', 'Taxa', 'Total'].forEach((s, i) => text(c, s, cols[i]!, y, body(25, 600), C.soft, 'right'))
   const values = (c: Ctx, i: { base: number; fee: number; total: number }, y: number) => {
@@ -207,7 +234,7 @@ function billBlocks(c: Ctx, { ev, calc }: ImageInput): Block[] {
       const sub = `${dateLabel(b.bill.date)}, pago por ${payers.join(' e ')}, ${b.fee ? feeLabel(b.bill.fee) : 'sem taxa'}`
       return {
         h, draw: (c, y) => {
-          text(c, clip(c, title, body(31, 600), 540), PAD, y + 40, body(31, 600), C.ink)
+          text(c, clip(c, title, body(31, 600), room), PAD, y + 40, body(31, 600), C.ink)
           values(c, i, y + 40)
           text(c, clip(c, sub, small, INNER), PAD, y + 78, small, C.soft)
           lines.forEach((l, n) => text(c, l, PAD, y + 114 + n * 36, small, C.ink))
@@ -223,8 +250,8 @@ function billBlocks(c: Ctx, { ev, calc }: ImageInput): Block[] {
     return [
       {
         h: 104, keep: true, draw: (c, y) => {
-          text(c, clip(c, b.bill.title, display(38), 600), PAD, y + 42, display(38), C.ink)
-          text(c, clip(c, sub, small, 560), PAD, y + 80, small, C.soft)
+          text(c, clip(c, b.bill.title, display(38), INNER), PAD, y + 42, display(38), C.ink)
+          text(c, clip(c, sub, small, room), PAD, y + 80, small, C.soft)
           labels(c, y + 80)
           rule(c, y + 98, C.ink)
         },
@@ -234,7 +261,7 @@ function billBlocks(c: Ctx, { ev, calc }: ImageInput): Block[] {
         const h = 54 + lines.length * 36 + 14
         return {
           h, draw: (c, y) => {
-            text(c, clip(c, i.item.name || 'Item', body(31, 600), 540), PAD, y + 40, body(31, 600), C.ink)
+            text(c, clip(c, i.item.name || 'Item', body(31, 600), room), PAD, y + 40, body(31, 600), C.ink)
             values(c, i, y + 40)
             lines.forEach((l, n) => text(c, l, PAD, y + 78 + n * 36, small, C.ink))
             rule(c, y + h - 2)
@@ -243,7 +270,7 @@ function billBlocks(c: Ctx, { ev, calc }: ImageInput): Block[] {
       }),
       {
         h: 96, draw: (c, y) => {
-          text(c, b.fee ? `Total com ${feeLabel(b.bill.fee)}` : 'Total, sem taxa', PAD, y + 42, body(28, 600), C.soft)
+          text(c, clip(c, b.fee ? `Total com ${feeLabel(b.bill.fee)}` : 'Total, sem taxa', body(28, 600), room), PAD, y + 42, body(28, 600), C.soft)
           text(c, amount(b.base), cols[0]!, y + 42, body(29), C.soft, 'right')
           text(c, b.fee ? amount(b.fee) : '–', cols[1]!, y + 42, body(29), C.soft, 'right')
           text(c, amount(b.total), cols[2]!, y + 42, display(34), C.ink, 'right')
@@ -316,7 +343,7 @@ export async function renderImages(input: ImageInput): Promise<File[]> {
     header(input, icon),
     ...transferBlocks(probe, input),
     gap(28),
-    ...peopleBlocks(input),
+    ...peopleBlocks(probe, input),
     ...(input.kind === 'detail' ? [gap(44), ...billBlocks(probe, input)] : []),
   ]
   const pages = paginate(blocks)

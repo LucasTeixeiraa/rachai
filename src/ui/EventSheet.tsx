@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { isValidKey, PIX_TYPES } from '../core/pix'
 import type { EventData, Person, PixInfo } from '../core/types'
 import { knownPeople, newId } from '../store'
-import { Avatar, COLORS, DangerButton, Icon, Sheet } from './kit'
+import { Avatar, COLORS, Icon, Sheet } from './kit'
 
 function PixFields({ person, onChange }: { person: Person; onChange: (pix?: PixInfo) => void }) {
   const pix = person.pix ?? { type: 'phone' as const, key: '' }
@@ -34,7 +34,7 @@ function PixFields({ person, onChange }: { person: Person; onChange: (pix?: PixI
 
 export function EventSheet(props: {
   event: EventData; isNew: boolean; openPix?: string
-  onSave: (ev: EventData) => void; onDelete: () => void; onClose: () => void
+  onSave: (ev: EventData) => void; onDelete?: () => void; onClose: () => void
 }) {
   const [ev, setEv] = useState(props.event)
   const [name, setName] = useState('')
@@ -123,7 +123,7 @@ export function EventSheet(props: {
         <p class="error" role="alert">{error}</p>
         <button class="btn primary wide">{props.isNew ? 'Criar evento' : 'Salvar'}</button>
       </form>
-      {!props.isNew && <DangerButton label="Excluir evento" confirm="Toque de novo para excluir tudo" onConfirm={props.onDelete} />}
+      {props.onDelete && <button type="button" class="btn danger" onClick={props.onDelete}><Icon name="trash" /> Excluir evento</button>}
     </Sheet>
   )
 }

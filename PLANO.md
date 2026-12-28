@@ -2,17 +2,9 @@
 
 Feito a partir das skills de avaliação (`.claude/skills`) em 28/12/2026. Esforço: P (pequeno), M (médio), G (grande).
 
-## Etapa 1: corrigir defeitos
+## Etapa 1: defeitos (feita)
 
-| # | O que acontece | Onde | Correção | Esforço |
-| --- | --- | --- | --- | --- |
-| 1 | Na imagem enviada, nome longo fica por cima do valor e o número sai ilegível | Tabela de pessoas e lista de gastos, com valores de R$ 10 mil ou mais | Medir o valor antes e cortar o nome no espaço que sobra | P |
-| 2 | Voltar do celular com um painel aberto sai da tela em vez de fechar o painel | Todos os painéis | Abrir painel cria um passo no histórico | M |
-| 3 | Mudar um gasto depois de um Pix pago altera os outros valores sem avisar; a imagem já enviada fica errada | Resumo | Avisar que os valores mudaram e sugerir reenviar | M |
-| 4 | A página balança para os lados e corta o total | Letra do celular aumentada; nomes ou valores muito longos | Totais e listas quebram em vez de empurrar a tela | M |
-| 5 | "R$" em uma linha e o número em outra | Cabeçalho em celulares de 360px | Não separar o valor; reduzir a letra quando faltar espaço | P |
-| 6 | Ao fechar um painel, o foco do teclado se perde | Todos os painéis | Devolver o foco ao botão que abriu | P |
-| 7 | Leitor de tela não acha o conteúdo principal; botões de quantidade têm 34px | Formulário de gasto | Marcar a região principal; botões de 44px | P |
+Imagem sem sobreposição, voltar do celular fecha o painel, aviso quando os valores mudam, letra grande e nomes longos sem rolagem lateral, "R$" junto do número, foco devolvido ao botão, região principal e botões de 44px. Cada item tem um teste em `qa/fluxos.mjs` ou uma medição em `qa/telas.mjs`. Também entrou a lixeira para excluir evento, com confirmação.
 
 ## Etapa 2: lançar mais rápido
 

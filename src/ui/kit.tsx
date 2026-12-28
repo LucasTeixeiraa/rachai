@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { amount, digitsToCents } from '../core/format'
 import type { Cents, Person } from '../core/types'
 
@@ -69,17 +69,64 @@ export function Segmented<T extends string>(props: {
   )
 }
 
+/*
+ * Um painel aberto ocupa um passo do histórico, para o botão voltar do celular
+ * fechar o painel em vez de sair da tela. Um painel que abre outro reaproveita
+ * o mesmo passo.
+ */
+let closeSheet: (() => void) | null = null
+let returning = false
+const onSheetStep = () => !!history.state?.sheet
+const pushSheetStep = () => history.pushState({ sheet: true }, '')
+
+addEventListener('popstate', () => {
+  if (returning) {
+    returning = false
+    // Outro painel abriu enquanto o passo anterior era desfeito.
+    if (closeSheet) pushSheetStep()
+  } else if (!onSheetStep()) closeSheet?.()
+})
+// Página recarregada com um painel aberto: o painel não volta, o passo dele também não deve ficar.
+if (onSheetStep()) history.replaceState(null, '')
+
+function useSheetStep(onClose: () => void) {
+  const latest = useRef(onClose)
+  latest.current = onClose
+  useLayoutEffect(() => {
+    const close = () => latest.current()
+    closeSheet = close
+    if (!returning && !onSheetStep()) pushSheetStep()
+    return () => {
+      if (closeSheet === close) closeSheet = null
+      setTimeout(() => {
+        if (closeSheet || returning || !onSheetStep()) return
+        returning = true
+        history.back()
+      })
+    }
+  }, [])
+}
+
 export function Sheet(props: { title: string; onClose: () => void; children: ComponentChildren }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  const live = useRef(true)
+  useSheetStep(props.onClose)
+  useLayoutEffect(() => {
     const d = ref.current!
+    const opener = document.activeElement as HTMLElement | null
     d.showModal()
-    return () => d.close()
+    return () => {
+      live.current = false
+      d.close()
+      opener?.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog
       ref={ref} class="sheet" aria-label={props.title}
       onCancel={(e) => { e.preventDefault(); props.onClose() }}
+      // O navegador pode fechar por conta própria, sem passar pelo cancelamento.
+      onClose={() => { if (live.current) props.onClose() }}
       onMouseDown={(e) => { if (e.target === ref.current) props.onClose() }}
     >
       <div class="sheet-body">

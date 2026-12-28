@@ -24,7 +24,9 @@ function isEvent(e: unknown): e is EventData {
     Array.isArray(e.people) &&
     e.people.every((p) => isObj(p) && typeof p.id === 'string' && typeof p.name === 'string') &&
     Array.isArray(e.bills) && e.bills.every(isBill) &&
-    Array.isArray(e.done) && e.done.every((t) => isObj(t) && isCents(t.cents))
+    Array.isArray(e.done) && e.done.every((t) => isObj(t) && isCents(t.cents)) &&
+    (e.told === undefined ||
+      (isObj(e.told) && Array.isArray(e.told.transfers) && e.told.transfers.every((t) => isObj(t) && isCents(t.cents))))
   )
 }
 
@@ -85,7 +87,11 @@ export function saveEvent(ev: EventData) {
   void navigator.storage?.persist?.().catch(() => {})
 }
 
-export const deleteEvent = (id: string) => commit(events.filter((e) => e.id !== id))
+export function deleteEvent(id: string) {
+  commit(events.filter((e) => e.id !== id))
+  const drafts = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)
+  drafts.filter((k) => k.startsWith(draftKey(id, ''))).forEach((k) => localStorage.removeItem(k))
+}
 
 export const newEvent = (): EventData => ({
   id: newId(), name: '', date: today(), people: [], bills: [], mode: 'direct', done: [], updatedAt: 0,

@@ -18,6 +18,22 @@ const TELAS = {
   'inicio-vazio': { vazio: true, abre: (p) => p.goto(app.url) },
   inicio: { abre: (p) => p.goto(app.url) },
   'novo-evento': { abre: async (p) => { await p.goto(app.url); await botao(p, 'Novo evento') } },
+  'excluir-evento': { abre: async (p) => { await p.goto(app.url); await p.getByRole('button', { name: /^Excluir / }).first().click() } },
+  'valores-mudaram': {
+    abre: async (p) => {
+      await p.goto(`${app.url}#/e/${id}/resumo`)
+      await p.locator('.transfers button').first().waitFor()
+      // Finge que a imagem enviada tinha outros valores.
+      await p.evaluate((id) => {
+        const l = JSON.parse(localStorage.getItem('rachai:v1'))
+        const e = l.find((x) => x.id === id)
+        const [a, b, c] = e.people.map((x) => x.id)
+        e.told = { by: 'sent', transfers: [{ from: a, to: b, cents: 12345 }, { from: b, to: c, cents: 6789 }] }
+        localStorage.setItem('rachai:v1', JSON.stringify(l))
+      }, id)
+      await p.reload()
+    },
+  },
   pessoas: { abre: async (p) => { await p.goto(`${app.url}#/e/${id}`); await botao(p, 'Editar evento e pessoas'); await p.getByRole('button', { name: 'Pix' }).first().click() } },
   gastos: { abre: (p) => p.goto(`${app.url}#/e/${id}`) },
   'novo-gasto': {

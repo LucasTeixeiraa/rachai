@@ -7,7 +7,7 @@ import type { EventData } from '../core/types'
 import { renderImages, type ImageKind } from '../share/image'
 import { copyText, download, Icon, Segmented, Sheet, useNotice } from './kit'
 
-export function ShareSheet(props: { ev: EventData; calc: EventCalc; settlement: Settlement; onClose: () => void }) {
+export function ShareSheet(props: { ev: EventData; calc: EventCalc; settlement: Settlement; onSent: () => void; onClose: () => void }) {
   const { ev, calc, settlement } = props
   const [kind, setKind] = useState<ImageKind>('summary')
   const [pix, setPix] = useState<'no' | 'yes'>('no')
@@ -26,7 +26,7 @@ export function ShareSheet(props: { ev: EventData; calc: EventCalc; settlement: 
       () => live && setFailed(true),
     )
     return () => void (live = false)
-  }, [ev, calc, settlement, kind, pix])
+  }, [ev.name, ev.date, ev.people, calc, settlement, kind, pix])
 
   const urls = useMemo(() => files?.map((f) => URL.createObjectURL(f)) ?? [], [files])
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls])
@@ -46,6 +46,7 @@ export function ShareSheet(props: { ev: EventData; calc: EventCalc; settlement: 
     if (!files) return
     try {
       await navigator.share({ files })
+      props.onSent()
     } catch (e) {
       if ((e as Error).name !== 'AbortError') notify('Não deu para abrir o compartilhamento. Baixe a imagem.')
     }
@@ -53,6 +54,7 @@ export function ShareSheet(props: { ev: EventData; calc: EventCalc; settlement: 
   const copyImage = async () => {
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': files![0]! })])
+      props.onSent()
       notify('Imagem copiada. Cole na conversa do WhatsApp.')
     } catch {
       notify('Não deu para copiar. Baixe a imagem.')
@@ -78,7 +80,7 @@ export function ShareSheet(props: { ev: EventData; calc: EventCalc; settlement: 
         )}
       </div>
 
-      <div class="preview" aria-busy={!files && !failed}>
+      <div class="preview" aria-busy={!files && !failed} role="group" aria-label="Prévia" tabIndex={urls.length > 1 ? 0 : undefined}>
         {failed ? <p>Não deu para gerar a imagem. Feche e tente de novo.</p>
           : files ? urls.map((u, i) => <img key={u} src={u} alt={`Imagem ${i + 1} de ${urls.length}`} />)
           : <p>Gerando imagem…</p>}
@@ -88,7 +90,7 @@ export function ShareSheet(props: { ev: EventData; calc: EventCalc; settlement: 
       <div class="actions">
         {canShare && <button type="button" class="btn primary" onClick={share}><Icon name="share" /> Enviar imagem</button>}
         {files?.length === 1 && <button type="button" class={canShare ? 'btn' : 'btn primary'} onClick={copyImage}>Copiar imagem</button>}
-        <button type="button" class="btn" disabled={!files} onClick={() => files?.forEach(download)}>Baixar</button>
+        <button type="button" class="btn" disabled={!files} onClick={() => { files?.forEach(download); props.onSent() }}>Baixar</button>
         {pix === 'yes' && codes.length > 0 && (
           <button type="button" class="btn" onClick={async () =>
             notify((await copyText(codes.join('\n\n'))) ? 'Códigos copiados. Cole na conversa.' : 'Não deu para copiar.')}>

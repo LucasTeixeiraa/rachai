@@ -1,23 +1,29 @@
 import { useMemo, useState } from 'preact/hooks'
+import { agreed, changesSince } from '../core/changes'
 import { amount, dateLabel, money, plural } from '../core/format'
 import { settle } from '../core/settle'
 import { calcEvent } from '../core/split'
 import type { EventData, Transfer } from '../core/types'
 import { deleteEvent, saveEvent } from '../store'
+import { DeleteEventSheet } from './DeleteEventSheet'
 import { EventSheet } from './EventSheet'
 import { Avatar, Icon, Segmented } from './kit'
 import { ShareSheet } from './ShareSheet'
 import { TransferSheet } from './TransferSheet'
 
-type Open = { kind: 'share' } | { kind: 'event'; pix?: string } | { kind: 'transfer'; t: Transfer }
+type Open = { kind: 'share' } | { kind: 'delete' } | { kind: 'event'; pix?: string } | { kind: 'transfer'; t: Transfer }
 
 export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo' }) {
   const [open, setOpen] = useState<Open | null>(null)
-  const calc = useMemo(() => calcEvent(ev), [ev])
-  const settlement = useMemo(() => settle(ev, calc), [ev, calc])
+  const calc = useMemo(() => calcEvent(ev), [ev.people, ev.bills])
+  const settlement = useMemo(() => settle(ev, calc), [ev.mode, ev.hubId, ev.done, calc])
+  const changes = useMemo(() => changesSince(ev.told, settlement), [ev.told, settlement])
+  const told = (by: 'sent' | 'paid') => ({ by, transfers: agreed(settlement) })
   const person = (id: string) => ev.people.find((p) => p.id === id)!
   const base = `#/e/${ev.id}`
   const close = () => setOpen(null)
+
+  const longest = Math.max(0, ...[...calc.people.values()].flatMap((t) => [t.paid, t.consumed, Math.abs(t.balance)]).map((c) => amount(c).length))
 
   const expenses = (
     <section class="pane" data-active={tab === 'gastos'} aria-label="Gastos">
@@ -53,19 +59,34 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
     <section class="pane" data-active={tab === 'resumo'} aria-label="Resumo">
       <div class="card">
         <h2>Quem manda para quem</h2>
+        {changes && (
+          <div class="banner changed" role="status">
+            <p><b>{ev.told!.by === 'sent' ? 'Os valores mudaram desde o último envio.' : 'Os valores mudaram depois que um Pix foi pago.'}</b>{' '}
+              {settlement.done.length > 0 && 'Os valores abaixo já descontam o que foi pago. '}
+              Envie a imagem de novo para o grupo.</p>
+            {changes.gone.length > 0 && (
+              <p>Não precisa mais: {changes.gone.map((t) => `${ev.people.find((p) => p.id === t.from)?.name ?? '?'} para ${ev.people.find((p) => p.id === t.to)?.name ?? '?'}, ${money(t.cents)}`).join('; ')}.</p>
+            )}
+            <button type="button" class="link" onClick={() => saveEvent({ ...ev, told: told('sent') })}>Já avisei o grupo</button>
+          </div>
+        )}
         {settlement.pending.length === 0 && (
           <p class="settled">{calc.total === 0 ? 'Os Pix aparecem aqui quando houver gastos.' : 'Tudo certo, ninguém deve nada.'}</p>
         )}
         <ul class="transfers">
-          {settlement.pending.map((t) => (
-            <li key={`${t.from}${t.to}`}>
+          {settlement.pending.map((t) => {
+            const before = changes?.before(t)
+            return <li key={`${t.from}${t.to}`}>
               <button type="button" onClick={() => setOpen({ kind: 'transfer', t })}>
                 <Avatar person={person(t.from)} />
                 <span class="route"><b>{person(t.from).name}</b><Icon name="arrow" /><b>{person(t.to).name}</b></span>
-                <strong>{money(t.cents)}</strong>
+                <span class="owed">
+                  <strong>{money(t.cents)}</strong>
+                  {before !== undefined && <small>{before !== null ? `era ${money(before)}` : settlement.done.some((d) => d.from === t.from && d.to === t.to) ? 'a mais' : 'novo'}</small>}
+                </span>
               </button>
             </li>
-          ))}
+          })}
           {settlement.done.map((t, i) => (
             <li key={`d${i}`} class="done">
               <span class="done-row">
@@ -96,9 +117,9 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
       </div>
 
       {calc.total > 0 && (
-        <div class="card">
+        <div class="card accounts">
           <h2>Conta de cada um</h2>
-          <table>
+          <table class={longest > 8 ? 'long' : ''}>
             <thead><tr><th scope="col">Pessoa</th><th scope="col">Pagou</th><th scope="col">Consumiu</th><th scope="col">Saldo</th></tr></thead>
             <tbody>
               {ev.people.map((p) => {
@@ -146,16 +167,20 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
       </header>
       <main class="panes">{expenses}{summary}</main>
 
-      {open?.kind === 'share' && <ShareSheet ev={ev} calc={calc} settlement={settlement} onClose={close} />}
+      {open?.kind === 'share' && <ShareSheet ev={ev} calc={calc} settlement={settlement} onClose={close}
+        onSent={() => saveEvent({ ...ev, told: told('sent') })} />}
       {open?.kind === 'event' && (
         <EventSheet event={ev} isNew={false} openPix={open.pix} onClose={close}
           onSave={(next) => { saveEvent(next); close() }}
-          onDelete={() => { deleteEvent(ev.id); location.hash = '#/' }} />
+          onDelete={() => setOpen({ kind: 'delete' })} />
+      )}
+      {open?.kind === 'delete' && (
+        <DeleteEventSheet ev={ev} onClose={close} onConfirm={() => { deleteEvent(ev.id); location.replace('#/') }} />
       )}
       {open?.kind === 'transfer' && (
         <TransferSheet transfer={open.t} from={person(open.t.from)} to={person(open.t.to)} onClose={close}
           onAddPix={() => setOpen({ kind: 'event', pix: open.t.to })}
-          onDone={() => { saveEvent({ ...ev, done: [...ev.done, open.t] }); close() }} />
+          onDone={() => { saveEvent({ ...ev, done: [...ev.done, open.t], told: ev.told ?? told('paid') }); close() }} />
       )}
     </div>
   )

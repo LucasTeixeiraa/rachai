@@ -190,6 +190,7 @@ const FLUXOS = {
     contem(codigo, '540558.25', 'valor no código')
     await u.toca('Marcar como pago')
     contem(await u.resumo(), 'Desfazer', 'pago aparece na lista')
+    await u.p.waitForTimeout(150) // o painel fechado ainda desfaz seu passo no histórico
     await u.p.reload()
     await u.toca('Desfazer')
     igual(await u.p.locator('.transfers button:not(.link)').count(), 4, 'Pix pendentes')
@@ -222,7 +223,7 @@ const FLUXOS = {
     await u.toca(u.p.getByRole('link', { name: /Festival/ }))
     await u.toca('Editar evento e pessoas')
     await u.toca('Excluir evento')
-    await u.toca('Toque de novo para excluir tudo')
+    await u.toca(u.p.getByRole('dialog').getByRole('button', { name: 'Excluir', exact: true }))
     await u.p.getByText('Comece pelo evento').waitFor()
     await u.p.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer })
     await u.p.getByRole('link', { name: /Festival/ }).waitFor()
@@ -237,12 +238,134 @@ const FLUXOS = {
     await u.p.getByRole('dialog').waitFor({ state: 'detached' })
     igual(await b.evaluate((e) => e === document.activeElement), true, 'foco de volta no botão')
   },
-  'voltar do aparelho com painel aberto não sai da tela': async (u) => {
+  'voltar do aparelho fecha o painel e só depois sai da tela': async (u) => {
+    const painel = u.p.getByRole('dialog')
     await u.p.goto(app.url)
     await u.toca(u.p.getByRole('link', { name: /Festival/ }))
     await u.toca('Editar evento e pessoas')
+    await painel.waitFor()
     await u.p.goBack()
-    contem(u.p.url(), '#/e/viagem', 'endereço depois de voltar')
+    await painel.waitFor({ state: 'detached' })
+    contem(u.p.url(), '#/e/viagem', 'continua no evento')
+    // Fechar pelo X não pode deixar um passo sobrando no histórico.
+    await u.toca('Editar evento e pessoas')
+    await u.toca('Fechar')
+    await painel.waitFor({ state: 'detached' })
+    await u.p.waitForTimeout(150)
+    await u.p.goBack()
+    await u.p.getByRole('heading', { name: 'Rachaí' }).waitFor()
+    // Um painel que abre outro: voltar fecha o segundo.
+    await u.p.goto(`${app.url}#/e/viagem/resumo`)
+    await u.toca(u.p.getByRole('button', { name: /Júlia Helena/ }))
+    await u.toca('Cadastrar chave')
+    await u.p.waitForTimeout(150)
+    igual(await painel.count(), 1, 'segundo painel aberto')
+    await u.p.goBack()
+    await painel.waitFor({ state: 'detached' })
+    contem(u.p.url(), '/resumo', 'continua no resumo')
+  },
+  'criar evento não deixa painel no histórico': async (u) => {
+    await u.p.goto(app.url)
+    await criarEvento(u, 'Bar', 'Ana, Bia')
+    await u.p.waitForTimeout(150)
+    await u.p.goBack()
+    await u.p.getByRole('heading', { name: 'Rachaí' }).waitFor()
+    igual(await u.p.getByRole('dialog').count(), 0, 'painel fechado')
+  },
+  'avisa quando os valores mudam depois do envio': async (u) => {
+    const aviso = u.p.getByText('Os valores mudaram desde o último envio')
+    await u.p.goto(`${app.url}#/e/viagem/resumo`)
+    await u.toca('Compartilhar')
+    await u.p.locator('.preview img').waitFor()
+    await u.toca('Baixar')
+    await u.toca('Fechar')
+    igual(await aviso.count(), 0, 'sem aviso logo após enviar')
+    await u.toca(u.p.getByRole('button', { name: /Tiago Rafael/ }))
+    await u.toca('Marcar como pago')
+    igual(await aviso.count(), 0, 'marcar pago não é mudança')
+    await u.p.goto(`${app.url}#/e/viagem`)
+    await u.toca(u.p.getByRole('link', { name: /Pedágio/ }))
+    await u.digita(u.p.getByLabel(/Valor do item 1/), '50000')
+    await u.toca(u.salvar)
+    await u.p.goto(`${app.url}#/e/viagem/resumo`)
+    await aviso.waitFor()
+    contem(await u.resumo(), 'era R$ 565,20', 'valor anterior')
+    contem(await u.resumo(), 'já descontam', 'explica o Pix pago')
+    contem(await u.resumo(), 'a mais', 'quem já pagou deve só a diferença')
+    await u.toca('Compartilhar')
+    await u.p.locator('.preview img').waitFor()
+    await u.toca('Baixar')
+    await u.toca('Fechar')
+    igual(await aviso.count(), 0, 'aviso some ao reenviar')
+  },
+  'textos da imagem não se sobrepõem (extremo)': async (u) => {
+    // Anota onde cada texto foi desenhado e procura retângulos que se cruzam.
+    await u.p.addInitScript(() => {
+      window.textos = new Map()
+      const original = CanvasRenderingContext2D.prototype.fillText
+      CanvasRenderingContext2D.prototype.fillText = function (t, x, y) {
+        const m = this.measureText(t)
+        const esq = this.textAlign === 'right' ? x - m.width : this.textAlign === 'center' ? x - m.width / 2 : x
+        const lista = window.textos.get(this.canvas) ?? []
+        lista.push({ t, l: esq, r: esq + m.width, top: y - m.actualBoundingBoxAscent, b: y + m.actualBoundingBoxDescent })
+        window.textos.set(this.canvas, lista)
+        return original.apply(this, arguments)
+      }
+    })
+    await u.p.goto(`${app.url}#/e/extremo/resumo`)
+    await u.toca('Compartilhar')
+    await u.p.locator('.preview img').first().waitFor()
+    await u.toca('Detalhado')
+    await u.p.waitForTimeout(1200)
+    const r = await u.p.evaluate(() => {
+      const ruins = []
+      let total = 0
+      for (const [canvas, l] of window.textos) for (let i = 0; i < l.length; i++) {
+        total++
+        const a = l[i]
+        if (a.r > canvas.width - 20 || a.l < 20) ruins.push(`fora da imagem: ${a.t}`)
+        for (let k = i + 1; k < l.length; k++) {
+          const c = l[k]
+          if (a.l < c.r + 6 && c.l < a.r + 6 && a.top < c.b && c.top < a.b) ruins.push(`"${a.t}" sobre "${c.t}"`)
+        }
+      }
+      return { ruins: [...new Set(ruins)], total }
+    })
+    if (r.total < 100) throw new Error(`só ${r.total} textos medidos; o teste não provou nada`)
+    if (r.ruins.length) throw new Error(`${r.ruins.length} sobreposições: ${r.ruins.slice(0, 3).join('; ')}`)
+  },
+  'excluir evento pede confirmação': async (u) => {
+    const painel = u.p.getByRole('dialog')
+    const guardados = () => u.p.evaluate(() => JSON.parse(localStorage.getItem('rachai:v1')).length)
+    await u.p.goto(app.url)
+    const antes = await guardados()
+    const lixeira = u.p.getByRole('button', { name: /^Excluir Festival/ })
+    await u.toca(lixeira)
+    contem(await painel.innerText(), 'Festival', 'nome na confirmação')
+    contem(await painel.innerText(), 'Não dá para desfazer', 'aviso')
+    await u.toca('Cancelar')
+    await painel.waitFor({ state: 'detached' })
+    igual(await guardados(), antes, 'cancelar mantém')
+    await u.p.waitForTimeout(150)
+    await u.toca(lixeira)
+    await u.p.goBack()
+    await painel.waitFor({ state: 'detached' })
+    igual(await guardados(), antes, 'voltar mantém')
+    // Também por dentro do evento.
+    await u.toca(u.p.getByRole('link', { name: /Festival/ }))
+    await u.toca('Editar evento e pessoas')
+    await u.toca('Excluir evento')
+    await u.p.getByRole('heading', { name: 'Excluir evento?' }).waitFor()
+    await u.toca('Cancelar')
+    await painel.waitFor({ state: 'detached' })
+    igual(await guardados(), antes, 'cancelar por dentro mantém')
+    await u.p.waitForTimeout(150)
+    await u.p.goBack()
+    await u.toca(lixeira)
+    await u.toca(painel.getByRole('button', { name: 'Excluir', exact: true }))
+    await painel.waitFor({ state: 'detached' })
+    igual(await guardados(), antes - 1, 'excluiu só um')
+    igual(await lixeira.count(), 0, 'saiu da lista')
   },
   'funciona sem internet': async (u) => {
     await u.p.goto(app.url)
@@ -258,7 +381,7 @@ const casos = Object.entries(FLUXOS).filter(([n]) => n.includes(filtro))
   .flatMap(([nome, f]) => ['iphone-390', 'notebook-1366'].map((aparelho) => ({ nome, f, aparelho })))
 const resultados = await emParalelo(casos.map(({ nome, f, aparelho }) => async () => {
   const vazio = /^(primeiro|conta|três)/.test(nome)
-  const { contexto, pagina, erros } = await app.novoContexto(aparelho, vazio ? undefined : dados('viagem'))
+  const { contexto, pagina, erros } = await app.novoContexto(aparelho, vazio ? undefined : dados(nome.includes('extremo') ? 'extremo' : 'viagem'))
   const u = pessoa(pagina)
   let falha = ''
   try {

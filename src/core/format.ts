@@ -4,8 +4,8 @@ const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' 
 const dec = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const pct = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 })
 
-/** "R$ 1.234,56" com espaço comum, para medir e copiar sem surpresa. */
-export const money = (c: Cents) => brl.format(c / 100).replace(/\u00a0/g, ' ')
+/** Mantém o espaço que não quebra linha: "R$" nunca se separa do número. */
+export const money = (c: Cents) => brl.format(c / 100)
 export const amount = (c: Cents) => dec.format(c / 100)
 export const percent = (p: number) => `${pct.format(p)}%`
 

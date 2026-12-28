@@ -292,6 +292,7 @@ export function BillPage(props: {
         <button type="button" class="icon-btn" aria-label="Voltar" onClick={props.onBack}><Icon name="back" /></button>
         <h1>{saved ? 'Editar gasto' : 'Novo gasto'}</h1>
       </header>
+      <main>
       {recovered && (
         <p class="banner">Recuperamos o que você tinha digitado. <button type="button" class="link" onClick={discard}>Descartar</button></p>
       )}
@@ -370,6 +371,7 @@ export function BillPage(props: {
           </div>
         </footer>
       </form>
+      </main>
     </div>
   )
 }
