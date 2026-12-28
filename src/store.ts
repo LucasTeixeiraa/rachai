@@ -89,6 +89,11 @@ export function saveEvent(ev: EventData) {
   void navigator.storage?.persist?.().catch(() => {})
 }
 
+/** Guarda sem mudar a data: para cópia vinda de link e para anotações que não alteram as contas. */
+export function keepEvent(ev: EventData) {
+  commit(events.some((e) => e.id === ev.id) ? events.map((e) => (e.id === ev.id ? ev : e)) : [ev, ...events])
+}
+
 export function deleteEvent(id: string) {
   commit(events.filter((e) => e.id !== id))
   const drafts = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)

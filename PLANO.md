@@ -16,14 +16,11 @@ Formulário em duas colunas a partir de 960px, com taxa, pagamento e total sempr
 
 ## Novas funcionalidades
 
-Já feitas: casal ou família com um Pix só, pagamento parcial e adiantamento ou Pix por fora.
+Já feitas: casal ou família com um Pix só, pagamento parcial, adiantamento ou Pix por fora, duplicar gasto, colar lista de itens, link do evento (cópia do momento, para ver ou continuar) e link do Pix, em que quem recebe copia o código com um toque.
 
 | # | Funcionalidade | Para que serve | Esforço |
 | --- | --- | --- | --- |
-| C | Colar lista de itens | Colar "Pizza 45,90" em várias linhas cria os itens de uma vez | P |
-| D | Duplicar gasto | Uber, gasolina e pedágio repetidos | P |
 | E | Desconto ou cupom na conta | Repartido na proporção do consumo | P |
-| F | Link do evento | Abre o evento em outro aparelho, só para ver ou para continuar, sem servidor. Quem tem o link vê os dados | M |
 | G | Importar e exportar planilha | Trazer as planilhas antigas e guardar em Excel | M |
 | H | Grupos salvos | Criar evento já com a turma de sempre | P |
 | I | Categorias e gráfico | Quanto foi em comida, transporte, hospedagem | M |

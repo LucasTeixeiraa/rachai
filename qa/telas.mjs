@@ -14,7 +14,24 @@ const app = await abrirApp()
 const id = tipo === 'viagem' ? 'viagem' : 'extremo'
 
 const botao = (p, nome) => p.getByRole('button', { name: nome }).first().click()
+/** Envia um link pelo painel de compartilhar e devolve o endereço que a outra pessoa receberia. */
+const linkEnviado = async (p, aba) => {
+  await p.goto(`${app.url}#/e/${id}/resumo`)
+  await botao(p, 'Compartilhar')
+  await botao(p, aba)
+  await botao(p, 'Enviar link')
+  return p.evaluate(() => window.enviado.match(/http\S+/)[0])
+}
 const TELAS = {
+  'compartilhar-pix': { chave: tipo === 'extremo', abre: async (p) => { await p.goto(`${app.url}#/e/${id}/resumo`); await botao(p, 'Compartilhar'); await botao(p, 'Pix para copiar'); await botao(p, 'Prefiro enviar o código') } },
+  'compartilhar-evento': { abre: async (p) => { await p.goto(`${app.url}#/e/${id}/resumo`); await botao(p, 'Compartilhar'); await botao(p, 'Link do evento'); await botao(p, 'Com chaves Pix') } },
+  'link-pix-lista': { chave: true, abre: async (p) => p.goto(await linkEnviado(p, 'Pix para copiar')) },
+  'link-pix': { chave: true, abre: async (p) => { await p.goto(await linkEnviado(p, 'Pix para copiar')); await p.locator('.transfers a').first().click(); await botao(p, 'Copiar código Pix') } },
+  'link-evento-gastos': { abre: async (p) => { const l = await linkEnviado(p, 'Link do evento'); await p.evaluate(() => localStorage.setItem('rachai:v1', '[]')); await p.goto(l.replace(/resumo$/, 'gastos')); await p.reload(); await p.locator('.bills summary').first().click() } },
+  'link-evento-resumo': { abre: async (p) => p.goto(await linkEnviado(p, 'Link do evento')) },
+  'link-quebrado': { abre: (p) => p.goto(`${app.url}#/pix/1abc/abrir`) },
+  'colar-itens': { abre: async (p) => { await p.goto(`${app.url}#/e/${id}/novo`); await botao(p, 'Colar lista de itens'); await p.getByLabel(/Um item por linha/).fill('Pizza grande de calabresa com borda 89,90\nSuco 12\nCerveja 3 x 9,50\nSubtotal 130,40') } },
+  'gasto-existente': { abre: async (p) => { await p.goto(`${app.url}#/e/${id}`); await p.locator('.bills a').last().click(); await p.getByRole('button', { name: 'Duplicar gasto' }).scrollIntoViewIfNeeded() } },
   'inicio-vazio': { vazio: true, abre: (p) => p.goto(app.url) },
   inicio: { abre: (p) => p.goto(app.url) },
   'novo-evento': { abre: async (p) => { await p.goto(app.url); await botao(p, 'Novo evento') } },
@@ -56,6 +73,11 @@ const TELAS = {
   resumo: { abre: (p) => p.goto(`${app.url}#/e/${id}/resumo`) },
   compartilhar: { abre: async (p) => { await p.goto(`${app.url}#/e/${id}/resumo`); await botao(p, 'Compartilhar'); await p.locator('.preview img').first().waitFor() } },
   pix: { abre: async (p) => { await p.goto(`${app.url}#/e/${id}/resumo`); await p.locator('.transfers button').first().click() } },
+}
+
+const comChaves = (eventos) => {
+  for (const e of eventos) for (const p of e.people) p.pix = { type: 'email', key: 'nome.bem.comprido.para.teste@exemplo.com.br' }
+  return eventos
 }
 
 const motivo = (e) => {
@@ -106,7 +128,7 @@ const linhas = (await emParalelo(aparelhos.map((aparelho) => async () => {
   const saida = []
   for (const tela of telas) {
     const t = TELAS[tela]
-    const { contexto, pagina, erros } = await app.novoContexto(aparelho, t.vazio ? undefined : dados(tipo))
+    const { contexto, pagina, erros } = await app.novoContexto(aparelho, t.vazio ? undefined : t.chave ? comChaves(dados(tipo)) : dados(tipo))
     const arquivo = `${SAIDA}/${prefixo}${tela}--${aparelho}.png`
     try {
       const achadosAbrir = []

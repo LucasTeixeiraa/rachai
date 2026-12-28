@@ -5,7 +5,9 @@ import { billProblem, calcBill } from '../core/split'
 import type { Bill, EventData, Fee, Item, Person } from '../core/types'
 import { newId, readDraft, writeDraft } from '../store'
 import { Avatar, DangerButton, Icon, MoneyInput, Segmented } from './kit'
+import { PasteSheet } from './PasteSheet'
 import { offerUndo } from './undo'
+import { parseItems, type PastedItem } from '../core/paste'
 
 const everyone = (people: Person[]) => Object.fromEntries(people.map((p) => [p.id, 1]))
 const newItem = (shares: Record<string, number>): Item => ({ id: newId(), name: '', cents: 0, hasFee: true, shares })
@@ -17,6 +19,8 @@ function blankBill(ev: EventData): Bill {
     items: [newItem(everyone(ev.people))], payers: [],
   }
 }
+
+const copyBill = (b: Bill): Bill => ({ ...b, id: newId(), items: b.items.map((i) => ({ ...i, id: newId() })) })
 
 /** O rascunho pode ter sido escrito antes de alguém sair do evento. */
 function clean(bill: Bill, people: Person[]): Bill {
@@ -180,14 +184,19 @@ function Payers({ people, bill, total, onChange }: {
 }
 
 export function BillPage(props: {
-  ev: EventData; billId?: string; onSave: (b: Bill, another: boolean) => void; onDelete: () => void; onBack: () => void
+  ev: EventData; billId?: string
+  /** Gasto que serve de modelo para um novo. */
+  copyOf?: Bill
+  onDuplicate: () => void; onSave: (b: Bill, another: boolean) => void; onDelete: () => void; onBack: () => void
 }) {
-  const { ev, billId } = props
-  const slot = billId ?? 'new'
+  const { ev, billId, copyOf } = props
+  const [slot, setSlot] = useState(billId ?? (copyOf ? `copia-${copyOf.id}` : 'new'))
+  const [copied, setCopied] = useState(!!copyOf)
+  const [pasting, setPasting] = useState<string | null>(null)
   const saved = ev.bills.find((b) => b.id === billId)
   const [draft] = useState(() => readDraft(ev.id, slot))
   const start = (b: Bill): Bill => ({ ...b, items: withNext(b.items, () => newItem({})) })
-  const [bill, setBill] = useState<Bill>(() => start(clean(draft ?? saved ?? blankBill(ev), ev.people)))
+  const [bill, setBill] = useState<Bill>(() => start(clean(draft ?? saved ?? (copyOf ? copyBill(copyOf) : blankBill(ev)), ev.people)))
   // Só um item fica aberto por vez; os preenchidos viram uma linha.
   const [active, setActive] = useState<string>()
   const [launched, setLaunched] = useState('')
@@ -224,6 +233,18 @@ export function BillPage(props: {
     setItems((items) => items.filter((i) => i.id !== item.id))
     dropUndo.current = offerUndo(`${item.name.trim() || 'Item'} removido.`, () =>
       setItems((items) => [...items.slice(0, at), item, ...items.slice(at)]))
+  }
+  const addPasted = (pasted: PastedItem[]) => {
+    setItems((items) => [...items.filter((i) => !isBlank(i)), ...pasted.map((p) => ({ ...newItem(everyone(ev.people)), ...p }))])
+    setActive(undefined)
+    setPasting(null)
+  }
+  /** Colou várias linhas em um campo só: oferece separar em itens. */
+  const onPaste = (e: ClipboardEvent) => {
+    const text = e.clipboardData?.getData('text') ?? ''
+    if (!/\n./.test(text) || parseItems(text).items.length < 2) return
+    e.preventDefault()
+    setPasting(text)
   }
   const single = bill.items.filter((i) => !isBlank(i)).length <= 1
 
@@ -286,13 +307,18 @@ export function BillPage(props: {
     finish(() => props.onSave(next, another))
     if (!another) return
     setLaunched(`${title} salvo, ${money(calcBill(next).total)}. Pode lançar o próximo.`)
-    reset({ ...blankBill(ev), date: next.date })
+    // Ao sair de uma cópia, um gasto novo já começado volta em vez de ser apagado.
+    const waiting = slot === 'new' ? null : readDraft(ev.id, 'new')
+    setSlot('new')
+    setCopied(false)
+    reset(waiting ? clean(waiting, ev.people) : { ...blankBill(ev), date: next.date })
+    setRecovered(!!waiting)
     scrollTo(0, 0)
     titleFocus.current = true
   }
   const discard = () => {
     writeDraft(ev.id, slot, null)
-    reset(saved ?? blankBill(ev))
+    reset(saved ?? (copyOf && copied ? copyBill(copyOf) : blankBill(ev)))
   }
 
   return (
@@ -305,6 +331,7 @@ export function BillPage(props: {
       {recovered && (
         <p class="banner">Recuperamos o que você tinha digitado. <button type="button" class="link" onClick={discard}>Descartar</button></p>
       )}
+      {copied && !recovered && <p class="banner">Cópia de {copyOf!.title}. Mude o que for diferente e salve.</p>}
       {launched && <p class="banner" role="status">{launched}</p>}
       <form key={formKey} onSubmit={(e) => { e.preventDefault(); save() }}>
         <div class="col">
@@ -346,7 +373,7 @@ export function BillPage(props: {
               <div class="item-fields">
                 <input value={item.name} autocomplete="off" enterkeyhint="next"
                   placeholder={waiting ? 'Próximo item' : single ? 'Item (opcional)' : 'Pizza, suco, couvert'}
-                  aria-label={`Nome do item ${n + 1}`} onKeyDown={(e) => onEnter(e, item, 'name')}
+                  aria-label={`Nome do item ${n + 1}`} onPaste={onPaste} onKeyDown={(e) => onEnter(e, item, 'name')}
                   onInput={(e) => setItem(item.id, { name: e.currentTarget.value })} />
                 <MoneyInput label={`Valor do item ${n + 1}, sem taxa`} value={item.cents}
                   onKeyDown={(e) => onEnter(e, item, 'value')} onChange={(cents) => setItem(item.id, { cents })} />
@@ -364,11 +391,13 @@ export function BillPage(props: {
           )
         })}
 
+        <button type="button" class="link paste" onClick={() => setPasting('')}>Colar lista de itens</button>
         </div>
         <div class="col side">
         <FeeField fee={bill.fee} onChange={(fee) => set({ fee })} />
         <Payers people={ev.people} bill={bill} total={calc.total} onChange={(payers) => set({ payers })} />
 
+        {saved && <button type="button" class="btn wide" onClick={props.onDuplicate}><Icon name="copy" /> Duplicar gasto</button>}
         {saved && <DangerButton label="Excluir gasto" confirm="Toque de novo para excluir" onConfirm={() => finish(props.onDelete)} />}
 
         <footer class="save-bar">
@@ -385,6 +414,7 @@ export function BillPage(props: {
         </div>
       </form>
       </main>
+      {pasting !== null && <PasteSheet initial={pasting} onAdd={addPasted} onClose={() => setPasting(null)} />}
     </div>
   )
 }

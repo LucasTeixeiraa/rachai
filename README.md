@@ -15,6 +15,9 @@ Lance os gastos do grupo e descubra quem manda Pix para quem, com o menor númer
 - **Casal ou família** consome separado e acerta com um Pix só.
 - **Compensação** em dois modos: pagar direto a quem recebe ou centralizar em uma pessoa.
 - **Pix** com QR code e copia e cola já com o valor. Dá para registrar só uma parte paga, um adiantamento ou um Pix por fora.
+- **Cobrar por link**: quem recebe no WhatsApp abre, escolhe o nome e copia o Pix com um toque, sem selecionar texto nem ter o app.
+- **Link do evento**: abre uma cópia em outro aparelho, para conferir ou continuar. Os dados vão dentro do próprio link, sem servidor; quem tem o link vê tudo.
+- **Rapidez**: duplicar gasto, colar uma lista de itens e desfazer exclusões.
 - **Compartilhar** por imagem no WhatsApp: resumo ou prestação de contas detalhada, com ou sem chave Pix.
 
 ## Instalar

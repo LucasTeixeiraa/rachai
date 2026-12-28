@@ -8,6 +8,8 @@ import './style.css'
 import { BillPage } from './ui/BillPage'
 import { EventPage } from './ui/EventPage'
 import { Home } from './ui/Home'
+import { PixPage } from './ui/PixPage'
+import { SharedEvent } from './ui/SharedEvent'
 import { offerUndo, UndoToast } from './ui/undo'
 
 function useRoute(): string[] {
@@ -40,6 +42,8 @@ function App() {
   const [root, id, page, billId] = useRoute()
   const ev = root === 'e' ? events.find((e) => e.id === id) : undefined
   let view = <Home events={events} />
+  if (root === 'pix' && id) view = <PixPage key={id} data={id} at={page} />
+  if (root === 'ver' && id) view = <SharedEvent key={id} data={id} tab={page === 'resumo' ? 'resumo' : 'gastos'} />
   if (ev && (page === 'novo' || (page === 'g' && ev.bills.some((b) => b.id === billId)))) {
     // replace: o botão voltar do celular não reabre o formulário já salvo.
     const leave = () => location.replace(`#/e/${ev.id}`)
@@ -49,7 +53,9 @@ function App() {
       if (!another) leave()
     }
     view = (
-      <BillPage key={billId ?? 'novo'} ev={ev} billId={billId} onSave={save} onBack={leave}
+      <BillPage key={`${page}${billId ?? ''}`} ev={ev} billId={page === 'g' ? billId : undefined}
+        copyOf={page === 'novo' ? ev.bills.find((b) => b.id === billId) : undefined} onSave={save} onBack={leave}
+        onDuplicate={() => location.replace(`#/e/${ev.id}/novo/${billId}`)}
         onDelete={() => { deleteBill(ev.id, ev.bills.find((b) => b.id === billId)!); leave() }} />
     )
   } else if (ev) view = <EventPage key={ev.id} ev={ev} tab={page === 'resumo' ? 'resumo' : 'gastos'} />

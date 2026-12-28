@@ -26,6 +26,7 @@ const PATHS = {
   back: 'M15 5l-7 7 7 7',
   plus: 'M12 5v14M5 12h14',
   close: 'M6 6l12 12M18 6L6 18',
+  copy: 'M9 9h10v11H9zM15 9V4H5v11h4',
   check: 'M5 12.500l4.500 4.500L19 7.500',
   arrow: 'M4 12h15M13 6l6 6-6 6',
   share: 'M12 15V4M8 8l4-4 4 4M5 13v6h14v-6',

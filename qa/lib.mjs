@@ -50,6 +50,18 @@ export function dados(tipo) {
   }, v]
 }
 
+/** Troca o menu de compartilhar do aparelho, que o robô não alcança, por uma caixa que guarda o texto enviado. */
+export const falsoCompartilhar = () => {
+  navigator.share = async (d) => { window.enviado = d.text }
+  // Copia de verdade, mas lê só o que esta página copiou: os aparelhos simulados dividem a mesma área de transferência.
+  const area = navigator.clipboard
+  if (!area) return
+  const copiar = area.writeText.bind(area)
+  let copiado = ''
+  area.writeText = async (t) => { await copiar(t); copiado = t }
+  area.readText = async () => copiado
+}
+
 export function limparSaida(prefixo) {
   mkdirSync(SAIDA, { recursive: true })
   for (const f of readdirSync(SAIDA)) if (f.startsWith(prefixo)) rmSync(`${SAIDA}/${f}`)
@@ -87,6 +99,7 @@ export async function abrirApp() {
     })
     contexto.setDefaultTimeout(6000)
     if (eventos) await contexto.addInitScript((e) => localStorage.getItem('rachai:v1') ?? localStorage.setItem('rachai:v1', e), JSON.stringify(eventos))
+    await contexto.addInitScript(falsoCompartilhar)
     if (a.letra) await contexto.addInitScript((l) => addEventListener('DOMContentLoaded', () => (document.documentElement.style.fontSize = `${l}%`)), a.letra)
     const pagina = await contexto.newPage()
     const erros = []

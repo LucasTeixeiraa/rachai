@@ -1,12 +1,13 @@
+import type { ComponentChildren } from 'preact'
 import { useMemo, useState } from 'preact/hooks'
 import { agreed, changesSince } from '../core/changes'
 import { amount, dateLabel, money, plural } from '../core/format'
 import { accountRows, pixName, units } from '../core/groups'
 import { billTexts, billTitle, matches } from '../core/search'
 import { settle } from '../core/settle'
-import { calcEvent } from '../core/split'
+import { calcEvent, type BillCalc } from '../core/split'
 import type { EventData, Transfer } from '../core/types'
-import { saveEvent } from '../store'
+import { keepEvent, saveEvent } from '../store'
 import { DeleteEventSheet, deleteWithUndo } from './DeleteEventSheet'
 import { EventSheet } from './EventSheet'
 import { Avatar, Icon, SearchInput, Segmented } from './kit'
@@ -19,7 +20,25 @@ const SEARCH_FROM = 8
 
 type Open = { kind: 'share' } | { kind: 'payment' } | { kind: 'delete' } | { kind: 'event'; pix?: string } | { kind: 'transfer'; t: Transfer }
 
-export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo' }) {
+/** Conferência de um gasto por quem recebeu o link: item por item, quem deve quanto. */
+function BillDetails({ bill, ev }: { bill: BillCalc; ev: EventData }) {
+  return (
+    <ul class="bill-details">
+      {bill.items.map((i) => (
+        <li key={i.item.id}>
+          <div class="row-between"><b>{i.item.name || bill.bill.title}</b><b>{money(i.total)}</b></div>
+          <small>{ev.people.filter((p) => i.perPerson.has(p.id)).map((p) => `${p.name} ${amount(i.perPerson.get(p.id)!)}`).join(', ')}</small>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function EventPage({ ev, tab, view }: {
+  ev: EventData; tab: 'gastos' | 'resumo'
+  /** Presente quando o evento veio por link: nada pode ser alterado. */
+  view?: { base: string; note: ComponentChildren }
+}) {
   const [open, setOpen] = useState<Open | null>(null)
   const calc = useMemo(() => calcEvent(ev), [ev.people, ev.bills])
   const settlement = useMemo(() => settle(ev, calc), [ev.mode, ev.hubId, ev.done, ev.people, calc])
@@ -37,7 +56,7 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
     settlement.done.reduce((s, d) => (d.from === t.from && d.to === t.to ? s + d.cents : s), 0)
   const [query, setQuery] = useState('')
   const found = query.trim() ? calc.bills.filter((b) => matches(query, billTexts(b.bill, ev.people))) : calc.bills
-  const base = `#/e/${ev.id}`
+  const base = view?.base ?? `#/e/${ev.id}`
   const close = () => setOpen(null)
 
   const longest = Math.max(0, ...rows.flatMap(({ totals: t }) => [t.paid, t.consumed, Math.abs(t.balance)]).map((c) => amount(c).length))
@@ -55,13 +74,14 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
       {ev.bills.length === 0 ? (
         <div class="empty card">
           <h2>Nenhum gasto ainda</h2>
-          <p>Lance o primeiro: quanto foi, quem consumiu e quem pagou.</p>
+          <p hidden={!!view}>Lance o primeiro: quanto foi, quem consumiu e quem pagou.</p>
         </div>
       ) : (
         <ul class="bills">
-          {[...found].reverse().map(({ bill, base: value, fee, total, paid }) => (
-            <li key={bill.id}>
-              <a href={`${base}/g/${bill.id}`}>
+          {[...found].reverse().map((b) => {
+            const { bill, base: value, fee, total, paid } = b
+            const row = (
+              <>
                 <span class="bill-main">
                   <b>{billTitle(bill)}</b>
                   <small>{[...paid.keys()].map((id) => person(id).name).join(' e ')} {paid.size > 1 ? 'pagaram' : 'pagou'}, {dateLabel(bill.date)}
@@ -71,12 +91,18 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
                   <b>{money(total)}</b>
                   <small>{fee ? `${amount(value)} + ${amount(fee)} taxa` : 'sem taxa'}</small>
                 </span>
-              </a>
-            </li>
-          ))}
+              </>
+            )
+            return (
+              <li key={bill.id}>
+                {view ? <details><summary>{row}</summary><BillDetails bill={b} ev={ev} /></details>
+                  : <a href={`${base}/g/${bill.id}`}>{row}</a>}
+              </li>
+            )
+          })}
         </ul>
       )}
-      <a class="btn primary fab" href={`${base}/novo`}><Icon name="plus" /> Novo gasto</a>
+      {!view && <a class="btn primary fab" href={`${base}/novo`}><Icon name="plus" /> Novo gasto</a>}
     </section>
   )
 
@@ -92,7 +118,7 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
             {changes.gone.length > 0 && (
               <p>Não precisa mais: {changes.gone.map((t) => `${name(t.from)} para ${name(t.to)}, ${money(t.cents)}`).join('; ')}.</p>
             )}
-            <button type="button" class="link" onClick={() => saveEvent({ ...ev, told: told() })}>Já avisei o grupo</button>
+            <button type="button" class="link" onClick={() => keepEvent({ ...ev, told: told() })}>Já avisei o grupo</button>
           </div>
         )}
         {settlement.pending.length === 0 && (
@@ -123,13 +149,13 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
                 <Icon name="check" />
                 <span class="route">{name(t.from)}<Icon name="arrow" />{name(t.to)}</span>
                 <span>{money(t.cents)}</span>
-                <button type="button" class="link" onClick={() => saveEvent({ ...ev, done: ev.done.filter((_, k) => k !== i) })}>Desfazer</button>
+                {view ? <span>pago</span> : <button type="button" class="link" onClick={() => saveEvent({ ...ev, done: ev.done.filter((_, k) => k !== i) })}>Desfazer</button>}
               </span>
             </li>
           ))}
         </ul>
-        <button type="button" class="btn wide" onClick={() => setOpen({ kind: 'payment' })}>Registrar adiantamento ou Pix por fora</button>
-        {calc.total > 0 && (
+        {!view && <button type="button" class="btn wide" onClick={() => setOpen({ kind: 'payment' })}>Registrar adiantamento ou Pix por fora</button>}
+        {!view && calc.total > 0 && (
           <>
             <button type="button" class="btn primary wide" onClick={() => setOpen({ kind: 'share' })}><Icon name="share" /> Compartilhar</button>
             <div class="mode">
@@ -177,11 +203,11 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
         <div class="hero-top">
           <a class="icon-btn" href="#/" aria-label="Voltar para os eventos"><Icon name="back" /></a>
           <h1>{ev.name}</h1>
-          <button type="button" class="people-btn" onClick={() => setOpen({ kind: 'event' })} aria-label="Editar evento e pessoas">
+          {!view && <button type="button" class="people-btn" onClick={() => setOpen({ kind: 'event' })} aria-label="Editar evento e pessoas">
             {ev.people.slice(0, 4).map((p) => <Avatar key={p.id} person={p} small />)}
             {ev.people.length > 4 && <small>+{ev.people.length - 4}</small>}
             <Icon name="edit" />
-          </button>
+          </button>}
         </div>
         <dl class="totals">
           <div><dt>Valor</dt><dd>{money(calc.base)}</dd></div>
@@ -195,10 +221,11 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
           </a>
         </nav>
       </header>
+      {view && <aside class="view-note" aria-label="Evento aberto por link"><div class="banner">{view.note}</div></aside>}
       <main class="panes">{expenses}{summary}</main>
 
       {open?.kind === 'share' && <ShareSheet ev={ev} calc={calc} settlement={settlement} onClose={close}
-        onSent={() => saveEvent({ ...ev, told: told() })} />}
+        onSent={() => keepEvent({ ...ev, told: told() })} />}
       {open?.kind === 'event' && (
         <EventSheet event={ev} isNew={false} openPix={open.pix} onClose={close}
           onSave={(next) => { saveEvent(next); close() }}
@@ -210,8 +237,9 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
       {open?.kind === 'transfer' && (
         <TransferSheet transfer={open.t} from={person(open.t.from)} to={person(open.t.to)} onClose={close}
           fromName={name(open.t.from)} toName={name(open.t.to)}
-          onAddPix={() => setOpen({ kind: 'event', pix: open.t.to })}
-          onPaid={(cents) => pay({ ...open.t, cents })} />
+          event={ev.name}
+          onAddPix={view ? undefined : () => setOpen({ kind: 'event', pix: open.t.to })}
+          onPaid={view ? undefined : (cents) => pay({ ...open.t, cents })} />
       )}
       {open?.kind === 'payment' && <PaymentSheet ev={ev} onSave={pay} onClose={close} />}
     </div>
