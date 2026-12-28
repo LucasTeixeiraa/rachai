@@ -44,7 +44,11 @@ npm test           # testes de cálculo, Pix e armazenamento
 npm run typecheck
 npm run build
 npm run icons      # regenera os PNGs a partir de public/icon.svg
+npm run qa:fluxos  # percorre o app no Edge ou Chrome instalado, em celular e computador
+npm run qa:telas   # fotografa e mede cada tela em 12 configurações de aparelho
 ```
+
+Em `.claude/skills` há quatro roteiros para o Claude Code: `testar-app`, `avaliar-ux`, `avaliar-ui` e `avaliar-responsividade`. O que eles encontraram está em [PLANO.md](PLANO.md).
 
 Cada push na branch `main` roda os testes e publica o site pelo GitHub Actions.
 

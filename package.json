@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "icons": "node scripts/icons.mjs"
+    "icons": "node scripts/icons.mjs",
+    "qa:fluxos": "node qa/fluxos.mjs",
+    "qa:telas": "node qa/telas.mjs"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^6.0.0",
@@ -21,6 +23,8 @@
   "devDependencies": {
     "@babel/core": "^7.29.21",
     "@preact/preset-vite": "^2.10.6",
+    "axe-core": "^4.14.1",
+    "playwright-core": "^1.66.1",
     "sharp": "^0.35.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

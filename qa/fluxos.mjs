@@ -1,0 +1,281 @@
+// Percorre o app como uma pessoa faria e conta quantas ações cada tarefa exige.
+// Uso: npm run qa:fluxos [-- texto-do-nome]
+import { readFileSync, writeFileSync } from 'node:fs'
+import { abrirApp, dados, emParalelo, limparSaida, SAIDA } from './lib.mjs'
+
+const filtro = process.argv[2] ?? ''
+limparSaida('fluxo-falha')
+const app = await abrirApp()
+
+const igual = (a, b, oque) => {
+  if (a !== b) throw new Error(`${oque}: esperado ${JSON.stringify(b)}, veio ${JSON.stringify(a)}`)
+}
+const contem = (texto, parte, oque) => {
+  if (!texto.replace(/\s+/g, ' ').includes(parte)) throw new Error(`${oque}: faltou "${parte}" em "${texto.replace(/\s+/g, ' ').slice(0, 200)}"`)
+}
+
+/** Cada ação da pessoa passa por aqui: é assim que se mede o esforço da tarefa. */
+function pessoa(p) {
+  const conta = { toques: 0, campos: 0 }
+  const botao = (nome) => p.getByRole('button', { name: nome })
+  return {
+    p, conta, botao, salvar: p.getByRole('button', { name: 'Salvar', exact: true }),
+    toca: async (alvo) => { conta.toques++; await (typeof alvo === 'string' ? botao(alvo).first() : alvo).click() },
+    digita: async (alvo, valor) => { conta.campos++; await alvo.fill(valor) },
+    resumo: () => p.getByRole('region', { name: 'Resumo' }).innerText(),
+  }
+}
+const criarEvento = async (u, nome, pessoas) => {
+  await u.toca('Novo evento')
+  await u.digita(u.p.getByLabel('Nome do evento'), nome)
+  await u.digita(u.p.getByLabel('Adicionar pessoa'), pessoas)
+  await u.toca('Criar evento')
+  await u.p.waitForURL(/#\/e\//)
+}
+const novoGasto = (u) => u.toca(u.p.getByRole('link', { name: 'Novo gasto' }))
+const cartao = (u, titulo) => u.p.locator('section.card', { has: u.p.getByRole('heading', { name: titulo, exact: true }) })
+
+const FLUXOS = {
+  'primeiro gasto simples, do zero': async (u) => {
+    await criarEvento(u, 'Bar', 'Ana, Bia, Caio')
+    await novoGasto(u)
+    await u.digita(u.p.getByLabel('O que foi'), 'Uber')
+    await u.digita(u.p.getByLabel(/Valor do item 1/), '3000')
+    await u.toca(cartao(u, 'Quem pagou').getByRole('button', { name: 'Ana' }))
+    await u.toca(u.salvar)
+    await u.p.goto(`${u.p.url()}/resumo`)
+    contem(await u.resumo(), 'Bia Ana R$ 10,00', 'Pix da Bia')
+    contem(await u.resumo(), 'Caio Ana R$ 10,00', 'Pix do Caio')
+  },
+  'conta de bar com taxa, couvert e dois pagadores': async (u) => {
+    await criarEvento(u, 'Bar', 'Ana, Bia, Caio')
+    await novoGasto(u)
+    const item = (n) => u.p.locator('section.item').nth(n)
+    await u.digita(u.p.getByLabel('O que foi'), 'Bar')
+    await u.digita(u.p.getByLabel('Nome do item 1'), 'Pizza')
+    await u.digita(u.p.getByLabel(/Valor do item 1/), '10000')
+    await u.digita(u.p.getByLabel('Nome do item 2'), 'Cerveja')
+    await u.digita(u.p.getByLabel(/Valor do item 2/), '4000')
+    await u.toca(item(1).getByRole('button', { name: 'Ana' }))
+    await u.toca(item(1).getByRole('button', { name: 'Caio' }))
+    await u.toca(item(1).getByRole('button', { name: 'Partes diferentes' }))
+    await u.toca('Mais uma parte para Caio')
+    await u.toca('Mais uma parte para Caio')
+    await u.digita(u.p.getByLabel('Nome do item 3'), 'Couvert')
+    await u.digita(u.p.getByLabel(/Valor do item 3/), '3000')
+    await u.toca(item(2).getByRole('button', { name: 'Todos' }))
+    await u.toca('Percentual')
+    await u.toca(item(2).getByRole('checkbox'))
+    const pagou = cartao(u, 'Quem pagou')
+    await u.toca(pagou.getByRole('button', { name: 'Ana', exact: true }))
+    await u.toca(pagou.getByRole('checkbox'))
+    await u.toca(pagou.getByRole('button', { name: 'Bia', exact: true }))
+    await u.digita(u.p.getByLabel('Quanto Bia pagou'), '5000')
+    await u.toca(u.salvar)
+    contem(await u.p.getByRole('alert').innerText(), 'precisa bater', 'aviso de soma')
+    await u.toca(pagou.getByRole('button', { name: 'Ajustar para R$ 134,00' }))
+    await u.toca(u.salvar)
+    await u.p.goto(`${u.p.url()}/resumo`)
+    contem(await u.resumo(), 'Caio Ana R$ 76,33', 'Pix para Ana')
+    contem(await u.resumo(), 'Caio Bia R$ 3,33', 'Pix para Bia')
+  },
+  'jantar de 8 itens sem tocar em adicionar': async (u) => {
+    await u.p.goto(`${app.url}#/e/viagem/novo`)
+    await u.digita(u.p.getByLabel('O que foi'), 'Jantar')
+    const quem = [null, ['Rafael'], ['Tiago'], ['Marina', 'Júlia'], ['Júlia'], ['Helena'], ['Rafael', 'Tiago'], 'Todos']
+    for (const [i, q] of quem.entries()) {
+      const item = u.p.locator('section.item').nth(i)
+      await u.digita(u.p.getByLabel(`Nome do item ${i + 1}`), `Prato ${i + 1}`)
+      await u.digita(u.p.getByLabel(new RegExp(`Valor do item ${i + 1},`)), '2500')
+      for (const nome of q === 'Todos' ? ['Todos'] : q ?? []) await u.toca(item.getByRole('button', { name: nome }))
+      igual(await u.p.locator('section.item').count(), i + 2, 'linha vazia esperando')
+      igual(await u.p.locator('.item-line').count(), i, 'itens recolhidos')
+    }
+    await u.toca('Percentual')
+    await u.toca('12%')
+    const altura = await u.p.evaluate(() => (document.querySelector('.item.waiting').getBoundingClientRect().bottom + scrollY) / innerHeight)
+    if (altura > 1.6) throw new Error(`lista de itens ocupa ${altura.toFixed(1)} telas`)
+    await u.toca(u.p.locator('.chip.person').first())
+    await u.toca(u.salvar)
+    contem(await u.p.getByRole('link', { name: /Jantar/ }).innerText(), '8 itens', 'linha vazia não vira item')
+    contem(await u.p.getByRole('link', { name: /Jantar/ }).innerText(), 'R$ 224,00', 'total')
+    await u.toca(u.p.getByRole('link', { name: /Jantar/ }))
+    await u.toca(u.p.getByRole('button', { name: /Prato 4/ }))
+    await u.digita(u.p.getByLabel(/Valor do item 4,/), '3500')
+    await u.toca(u.salvar)
+    contem(await u.p.getByRole('link', { name: /Jantar/ }).innerText(), 'R$ 235,20', 'item corrigido')
+  },
+  'três gastos em sequência': async (u) => {
+    await criarEvento(u, 'Viagem', 'Ana, Bia')
+    await novoGasto(u)
+    for (const [i, nome] of ['Uber', 'Pedágio', 'Gasolina'].entries()) {
+      igual(await u.p.getByLabel('O que foi').inputValue(), '', 'formulário limpo')
+      if (i) igual(await u.p.getByLabel('O que foi').evaluate((e) => e === document.activeElement), true, 'cursor pronto')
+      await u.digita(u.p.getByLabel('O que foi'), nome)
+      await u.digita(u.p.getByLabel(/Valor do item 1/), '1000')
+      await u.toca(cartao(u, 'Quem pagou').getByRole('button', { name: 'Ana' }))
+      await u.toca(i < 2 ? 'Salvar e lançar outro' : u.salvar)
+    }
+    await u.p.waitForURL(/#\/e\/\w+$/)
+    igual(await u.p.locator('.bills li').count(), 3, 'gastos salvos')
+    await novoGasto(u)
+    igual(await u.p.getByText('Recuperamos').count(), 0, 'sem rascunho sobrando')
+  },
+  'Enter anda pelos campos sem salvar pela metade': async (u) => {
+    await u.p.goto(`${app.url}#/e/viagem/novo`)
+    await u.p.getByLabel('O que foi').focus()
+    for (const t of ['Bar', 'Enter', '1000', 'Enter', 'Suco', 'Enter', '700', 'Enter', 'Enter'])
+      await (t === 'Enter' ? u.p.keyboard.press('Enter') : u.p.keyboard.type(t))
+    contem(await u.p.locator('.save-total').innerText(), 'R$ 17,00', 'total digitado')
+    igual(await u.p.locator('section.item').nth(1).locator('.share.on').count(), 1, 'consumidor marcado pelo teclado')
+  },
+  'campo tocado não foge ao recolher o item de cima': async (u) => {
+    // Altura de celular com o teclado aberto, para haver rolagem de sobra.
+    await u.p.setViewportSize({ width: 390, height: 440 })
+    await u.p.goto(`${app.url}#/e/viagem/novo`)
+    let mediu = 0
+    for (let n = 1; n <= 7; n++) {
+      const alvo = u.p.getByLabel(`Nome do item ${n}`)
+      await alvo.evaluate((e) => scrollBy(0, e.getBoundingClientRect().top - 150))
+      const antes = (await alvo.boundingBox()).y
+      await alvo.click()
+      await u.p.waitForTimeout(80)
+      const depois = (await alvo.boundingBox()).y
+      igual(await alvo.evaluate((e) => e === document.activeElement), true, `foco no item ${n}`)
+      if (depois < 0 || depois > 300) throw new Error(`item ${n} saiu da vista: ${Math.round(depois)}px`)
+      if (await u.p.evaluate(() => scrollY) > 0) {
+        mediu++
+        if (Math.abs(depois - antes) > 4) throw new Error(`item ${n} andou ${Math.round(depois - antes)}px`)
+      }
+      await alvo.fill(`Prato ${n}`)
+      await u.p.getByLabel(new RegExp(`Valor do item ${n},`)).fill('1000')
+      if (n > 1) await u.p.locator('section.item').nth(n - 1).getByRole('button', { name: 'Todos' }).click()
+    }
+    if (mediu < 4) throw new Error(`a página só rolou em ${mediu} itens; o teste não provou nada`)
+  },
+  'editar e excluir um gasto': async (u) => {
+    await u.p.goto(`${app.url}#/e/viagem`)
+    await u.toca(u.p.getByRole('link', { name: /Pedágio/ }))
+    await u.digita(u.p.getByLabel(/Valor do item 1/), '20000')
+    await u.toca(u.salvar)
+    contem(await u.p.getByRole('link', { name: /Pedágio/ }).innerText(), 'R$ 200,00', 'valor editado')
+    await u.toca(u.p.getByRole('link', { name: /Pedágio/ }))
+    await u.toca('Excluir gasto')
+    await u.toca('Toque de novo para excluir')
+    await u.p.waitForURL(/viagem$/)
+    igual(await u.p.getByRole('link', { name: /Pedágio/ }).count(), 0, 'gasto excluído')
+  },
+  'rascunho volta depois de recarregar': async (u) => {
+    await u.p.goto(`${app.url}#/e/viagem/novo`)
+    await u.digita(u.p.getByLabel('O que foi'), 'Mercado')
+    await u.digita(u.p.getByLabel(/Valor do item 1/), '12345')
+    await u.p.reload()
+    igual(await u.p.getByLabel(/Valor do item 1/).inputValue(), '123,45', 'valor recuperado')
+    await u.toca('Descartar')
+    igual(await u.p.getByLabel('O que foi').inputValue(), '', 'rascunho descartado')
+  },
+  'cadastrar chave, copiar Pix, marcar pago e desfazer': async (u) => {
+    await u.p.goto(`${app.url}#/e/viagem/resumo`)
+    await u.toca(u.p.getByRole('button', { name: /Júlia Helena/ }))
+    await u.toca('Cadastrar chave')
+    await u.p.getByLabel('Tipo de chave').selectOption('email')
+    await u.digita(u.p.getByLabel('Chave', { exact: true }), 'helena@exemplo.com')
+    await u.toca(u.p.getByRole('button', { name: 'Salvar', exact: true }))
+    await u.toca(u.p.getByRole('button', { name: /Júlia Helena/ }))
+    await u.p.getByRole('img', { name: 'QR code Pix' }).waitFor()
+    await u.toca('Copiar Pix copia e cola')
+    await u.p.getByText('Código copiado.').waitFor()
+    const codigo = await u.p.evaluate(() => navigator.clipboard.readText())
+    contem(codigo, 'helena@exemplo.com', 'código copiado')
+    contem(codigo, '540558.25', 'valor no código')
+    await u.toca('Marcar como pago')
+    contem(await u.resumo(), 'Desfazer', 'pago aparece na lista')
+    await u.p.reload()
+    await u.toca('Desfazer')
+    igual(await u.p.locator('.transfers button:not(.link)').count(), 4, 'Pix pendentes')
+  },
+  'compartilhar resumo e detalhado': async (u) => {
+    await u.p.goto(`${app.url}#/e/viagem/resumo`)
+    await u.toca('Compartilhar')
+    await u.p.locator('.preview img').first().waitFor()
+    igual(await u.p.locator('.preview img').count(), 1, 'imagens do resumo')
+    await u.toca('Detalhado')
+    await u.p.locator('.preview img').nth(1).waitFor()
+    const n = await u.p.locator('.preview img').count()
+    const baixados = []
+    u.p.on('download', (d) => baixados.push(d.suggestedFilename()))
+    await u.toca('Baixar')
+    await u.p.waitForTimeout(1500)
+    igual(baixados.length, n, 'arquivos baixados')
+  },
+  'centralizar em uma pessoa': async (u) => {
+    await u.p.goto(`${app.url}#/e/viagem/resumo`)
+    await u.toca('Centralizar em um')
+    contem(await u.resumo(), 'Rafael Helena R$ 58,25', 'repasse')
+    await u.p.getByLabel('Quem centraliza').selectOption({ label: 'Tiago' })
+    contem(await u.resumo(), 'Tiago Rafael', 'novo centralizador')
+  },
+  'backup salva e restaura': async (u) => {
+    await u.p.goto(app.url)
+    const [d] = await Promise.all([u.p.waitForEvent('download'), u.toca('Salvar backup')])
+    const buffer = readFileSync(await d.path())
+    await u.toca(u.p.getByRole('link', { name: /Festival/ }))
+    await u.toca('Editar evento e pessoas')
+    await u.toca('Excluir evento')
+    await u.toca('Toque de novo para excluir tudo')
+    await u.p.getByText('Comece pelo evento').waitFor()
+    await u.p.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer })
+    await u.p.getByRole('link', { name: /Festival/ }).waitFor()
+  },
+  'só com teclado: Esc fecha e o foco volta': async (u) => {
+    await u.p.goto(`${app.url}#/e/viagem/resumo`)
+    const b = u.botao('Compartilhar')
+    await b.focus()
+    await u.p.keyboard.press('Enter')
+    await u.p.getByRole('dialog').waitFor()
+    await u.p.keyboard.press('Escape')
+    await u.p.getByRole('dialog').waitFor({ state: 'detached' })
+    igual(await b.evaluate((e) => e === document.activeElement), true, 'foco de volta no botão')
+  },
+  'voltar do aparelho com painel aberto não sai da tela': async (u) => {
+    await u.p.goto(app.url)
+    await u.toca(u.p.getByRole('link', { name: /Festival/ }))
+    await u.toca('Editar evento e pessoas')
+    await u.p.goBack()
+    contem(u.p.url(), '#/e/viagem', 'endereço depois de voltar')
+  },
+  'funciona sem internet': async (u) => {
+    await u.p.goto(app.url)
+    await u.p.evaluate(() => navigator.serviceWorker.ready)
+    await u.p.waitForTimeout(500)
+    await u.p.context().setOffline(true)
+    await u.p.reload()
+    await u.p.getByRole('link', { name: /Festival/ }).waitFor()
+  },
+}
+
+const casos = Object.entries(FLUXOS).filter(([n]) => n.includes(filtro))
+  .flatMap(([nome, f]) => ['iphone-390', 'notebook-1366'].map((aparelho) => ({ nome, f, aparelho })))
+const resultados = await emParalelo(casos.map(({ nome, f, aparelho }) => async () => {
+  const vazio = /^(primeiro|conta|três)/.test(nome)
+  const { contexto, pagina, erros } = await app.novoContexto(aparelho, vazio ? undefined : dados('viagem'))
+  const u = pessoa(pagina)
+  let falha = ''
+  try {
+    if (vazio) await pagina.goto(app.url)
+    await f(u)
+    if (erros.length) falha = `erro no console: ${erros[0]}`
+  } catch (e) {
+    falha = String(e.message).split('\n').slice(0, 3).join(' ')
+    await pagina.screenshot({ path: `${SAIDA}/fluxo-falha-${nome.replace(/[^\p{L}\d]+/gu, '-').slice(0, 40)}-${aparelho}.png` }).catch(() => {})
+  }
+  await contexto.close()
+  return { nome, aparelho, falha, ...u.conta }
+}))
+await app.fechar()
+
+for (const r of resultados) console.log(`${r.falha ? 'FALHOU' : 'ok    '} ${r.aparelho.padEnd(14)} ${r.nome} (${r.toques} toques, ${r.campos} campos)${r.falha ? `\n       ${r.falha}` : ''}`)
+const falhas = resultados.filter((r) => r.falha).length
+console.log(`\n${resultados.length - falhas} de ${resultados.length} fluxos passaram`)
+writeFileSync(`${SAIDA}/fluxos.json`, JSON.stringify(resultados, null, 1))
+process.exit(falhas ? 1 : 0)
