@@ -1,0 +1,32 @@
+{
+  "name": "rachai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Divida gastos entre amigos e descubra quem manda Pix para quem.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "icons": "node scripts/icons.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource-variable/gabarito": "^6.0.0",
+    "preact": "^11.3.0",
+    "uqr": "^0.1.3"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.21",
+    "@preact/preset-vite": "^2.10.6",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "workbox-build": "^7.4.1",
+    "workbox-window": "^7.4.1"
+  }
+}
