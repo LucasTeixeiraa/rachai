@@ -80,7 +80,8 @@ export function useEvents(): { events: EventData[]; saveError: boolean } {
 
 export const getEvent = (id: string) => events.find((e) => e.id === id)
 
-export const newId = () => crypto.randomUUID().slice(0, 8)
+/** Começa com letra: chave só de números iria para a frente do objeto e mudaria quem fica com o centavo que sobra. */
+export const newId = () => `i${crypto.randomUUID().slice(0, 8)}`
 
 export function saveEvent(ev: EventData) {
   const next = { ...ev, updatedAt: Date.now() }

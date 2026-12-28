@@ -45,3 +45,19 @@ it('backup vai e volta, e não sobrescreve versão mais nova', async () => {
   expect(store.restoreBackup(text)).toBe(0)
   expect(() => store.restoreBackup('{"app":"outro"}')).toThrow()
 })
+
+it('código sorteado só com números não muda quem fica com o centavo que sobra', async () => {
+  const { calcEvent } = await import('../src/core/split')
+  const contas = async (uuids: string[]) => {
+    let n = 0
+    vi.stubGlobal('crypto', { randomUUID: () => uuids[n++] })
+    const { newId } = await open()
+    const people = ['Ana', 'Bia', 'Caio'].map((name, color) => ({ id: newId(), name, color }))
+    const shares = Object.fromEntries(people.map((p) => [p.id, 1]))
+    const bills = [{ id: 'b', title: '', date: '', fee: { kind: 'none' as const }, payers: [{ personId: people[0]!.id, cents: 0 }], items: [{ id: 'i', name: '', cents: 1000, hasFee: true, shares }] }]
+    const { people: totais } = calcEvent({ people, bills })
+    return people.map((p) => totais.get(p.id)!.consumed)
+  }
+  expect(await contas(['a1b2c3d4-', 'b1b2c3d4-', '12345678-'])).toEqual([334, 333, 333])
+  vi.unstubAllGlobals()
+})
