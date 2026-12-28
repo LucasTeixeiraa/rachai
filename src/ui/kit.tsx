@@ -37,13 +37,14 @@ export const Icon = ({ name }: { name: keyof typeof PATHS }) => (
 )
 
 export function MoneyInput(props: {
-  value: Cents; onChange: (c: Cents) => void; label: string; id?: string; autoFocus?: boolean
+  value: Cents; onChange: (c: Cents) => void; label: string; id?: string; onKeyDown?: (e: KeyboardEvent) => void
 }) {
   return (
     <span class="money-input">
       <span aria-hidden="true">R$</span>
       <input
         id={props.id} type="text" inputMode="numeric" autocomplete="off" aria-label={props.label}
+        enterkeyhint="next" onKeyDown={props.onKeyDown}
         placeholder="0,00" value={props.value ? amount(props.value) : ''}
         onInput={(e) => {
           const el = e.currentTarget

@@ -28,10 +28,10 @@ function App() {
   if (ev && (page === 'novo' || (page === 'g' && ev.bills.some((b) => b.id === billId)))) {
     // replace: o botão voltar do celular não reabre o formulário já salvo.
     const leave = () => location.replace(`#/e/${ev.id}`)
-    const save = (b: Bill) => {
+    const save = (b: Bill, another: boolean) => {
       const exists = ev.bills.some((x) => x.id === b.id)
       saveEvent({ ...ev, bills: exists ? ev.bills.map((x) => (x.id === b.id ? b : x)) : [...ev.bills, b] })
-      leave()
+      if (!another) leave()
     }
     view = (
       <BillPage key={billId ?? 'novo'} ev={ev} billId={billId} onSave={save} onBack={leave}
