@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { money, plural } from '../core/format'
+import { pixName } from '../core/groups'
 import { isValidKey, pixCode } from '../core/pix'
 import type { Settlement } from '../core/settle'
 import type { EventCalc } from '../core/split'
@@ -33,12 +34,13 @@ export function ShareSheet(props: { ev: EventData; calc: EventCalc; settlement: 
 
   const canShare = !!files && !!navigator.canShare?.({ files })
   const person = (id: string) => ev.people.find((p) => p.id === id)!
+  const name = pixName(ev.people)
   const missing = [...new Set(settlement.pending.map((t) => t.to))].map(person)
     .filter((p) => !p.pix || !isValidKey(p.pix))
   const codes = settlement.pending.flatMap((t) => {
     const to = person(t.to)
     return to.pix && isValidKey(to.pix)
-      ? [`*${person(t.from).name}* manda ${money(t.cents)} para *${to.name}*\n${pixCode(to.pix, to.name, t.cents)}`]
+      ? [`*${name(t.from)}* ${name(t.from) === person(t.from).name ? 'manda' : 'mandam'} ${money(t.cents)} para *${name(t.to)}*\n${pixCode(to.pix, to.name, t.cents)}`]
       : []
   })
 

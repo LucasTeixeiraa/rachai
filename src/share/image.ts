@@ -1,4 +1,5 @@
 import { amount, dateLabel, feeLabel, money, plural } from '../core/format'
+import { accountRows, pixName } from '../core/groups'
 import { displayKey } from '../core/pix'
 import type { Settlement } from '../core/settle'
 import type { EventCalc, ItemCalc } from '../core/split'
@@ -14,7 +15,7 @@ const MAX_H = 1920
 const INNER = W - PAD * 2
 const C = {
   bg: '#e9edec', card: '#ffffff', ink: '#10211f', soft: '#52625f', line: '#d3dbd9',
-  petrol: '#0f3d3a', gold: '#f0c142', credit: '#176b43', debit: '#a8392a',
+  petrol: '#0f3d3a', gold: '#f0c142', credit: '#176b43', debit: '#a8392a', tint: '#dde8e5',
 }
 
 type Ctx = CanvasRenderingContext2D
@@ -103,10 +104,11 @@ export interface ImageInput {
 
 function transferBlocks(c: Ctx, { ev, settlement, withPix }: ImageInput): Block[] {
   const person = (id: string) => ev.people.find((p) => p.id === id)!
+  const name = pixName(ev.people)
   const row = (t: Transfer, done: boolean): Block => {
     const from = person(t.from)
     const to = person(t.to)
-    const key = withPix && !done && to.pix ? `Pix: ${displayKey(to.pix)}` : ''
+    const key = withPix && !done && to.pix ? `Pix${name(t.to) === to.name ? '' : ` de ${to.name}`}: ${displayKey(to.pix)}` : ''
     const h = key ? 150 : 116
     return {
       h: h + 16,
@@ -123,7 +125,7 @@ function transferBlocks(c: Ctx, { ev, settlement, withPix }: ImageInput): Block[
         const room = INNER - 104 - c.measureText(value).width - 56 - (done ? 90 : 0)
         const font = body(34, 650)
         const nameMax = (room - 60) / 2
-        const a = clip(c, from.name, font, nameMax)
+        const a = clip(c, name(t.from), font, nameMax)
         text(c, a, PAD + 104, mid + 12, font, C.ink)
         c.font = font
         let x = PAD + 104 + c.measureText(a).width + 18
@@ -139,7 +141,7 @@ function transferBlocks(c: Ctx, { ev, settlement, withPix }: ImageInput): Block[
         c.lineTo(x + 20, mid + 9)
         c.stroke()
         x += 48
-        text(c, clip(c, to.name, font, nameMax), x, mid + 12, font, C.ink)
+        text(c, clip(c, name(t.to), font, nameMax), x, mid + 12, font, C.ink)
         text(c, value, W - PAD - 32, mid + 14, display(42), C.ink, 'right')
         if (done) {
           c.font = display(42)
@@ -162,7 +164,8 @@ function transferBlocks(c: Ctx, { ev, settlement, withPix }: ImageInput): Block[
 
 function peopleBlocks(c: Ctx, { ev, calc }: ImageInput): Block[] {
   const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + amount(Math.abs(v))
-  const people = [...calc.people.values()]
+  const rows = accountRows(ev.people, calc)
+  const people = rows.map((r) => r.totals)
   const { x: cols, left } = valueColumns(c, [
     { font: body(31), texts: ['Pagou', ...people.map((t) => amount(t.paid))] },
     { font: body(31), texts: ['Consumiu', ...people.map((t) => amount(t.consumed))] },
@@ -176,11 +179,17 @@ function peopleBlocks(c: Ctx, { ev, calc }: ImageInput): Block[] {
         rule(c, y + 44)
       },
     },
-    ...ev.people.map((p): Block => ({
+    ...rows.map(({ name, person, totals: t }): Block => ({
       h: 74, draw: (c, y) => {
-        const t = calc.people.get(p.id)!
-        avatar(c, p, PAD + 24, y + 38, 24)
-        text(c, clip(c, p.name, body(32, 600), left - PAD - 64), PAD + 64, y + 49, body(32, 600), C.ink)
+        // A linha que soma o casal vem sem foto e em destaque.
+        if (person) avatar(c, person, PAD + 24, y + 38, 24)
+        else {
+          c.fillStyle = C.tint
+          c.fillRect(PAD, y, INNER, 72)
+        }
+        const x = PAD + (person ? 64 : 16)
+        const font = body(32, person ? 600 : 700)
+        text(c, clip(c, name, font, left - x), x, y + 49, font, C.ink)
         text(c, amount(t.paid), cols[0]!, y + 49, body(31), C.ink, 'right')
         text(c, amount(t.consumed), cols[1]!, y + 49, body(31), C.ink, 'right')
         const color = t.balance > 0 ? C.credit : t.balance < 0 ? C.debit : C.soft

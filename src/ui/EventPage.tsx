@@ -1,32 +1,57 @@
 import { useMemo, useState } from 'preact/hooks'
 import { agreed, changesSince } from '../core/changes'
 import { amount, dateLabel, money, plural } from '../core/format'
+import { accountRows, pixName, units } from '../core/groups'
+import { billTexts, billTitle, matches } from '../core/search'
 import { settle } from '../core/settle'
 import { calcEvent } from '../core/split'
 import type { EventData, Transfer } from '../core/types'
-import { deleteEvent, saveEvent } from '../store'
-import { DeleteEventSheet } from './DeleteEventSheet'
+import { saveEvent } from '../store'
+import { DeleteEventSheet, deleteWithUndo } from './DeleteEventSheet'
 import { EventSheet } from './EventSheet'
-import { Avatar, Icon, Segmented } from './kit'
+import { Avatar, Icon, SearchInput, Segmented } from './kit'
+import { PaymentSheet } from './PaymentSheet'
 import { ShareSheet } from './ShareSheet'
 import { TransferSheet } from './TransferSheet'
 
-type Open = { kind: 'share' } | { kind: 'delete' } | { kind: 'event'; pix?: string } | { kind: 'transfer'; t: Transfer }
+/** Com poucos gastos a lista toda já está à vista. */
+const SEARCH_FROM = 8
+
+type Open = { kind: 'share' } | { kind: 'payment' } | { kind: 'delete' } | { kind: 'event'; pix?: string } | { kind: 'transfer'; t: Transfer }
 
 export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo' }) {
   const [open, setOpen] = useState<Open | null>(null)
   const calc = useMemo(() => calcEvent(ev), [ev.people, ev.bills])
-  const settlement = useMemo(() => settle(ev, calc), [ev.mode, ev.hubId, ev.done, calc])
+  const settlement = useMemo(() => settle(ev, calc), [ev.mode, ev.hubId, ev.done, ev.people, calc])
   const changes = useMemo(() => changesSince(ev.told, settlement), [ev.told, settlement])
-  const told = (by: 'sent' | 'paid') => ({ by, transfers: agreed(settlement) })
+  const told = () => ({ by: 'sent' as const, transfers: agreed(settlement) })
   const person = (id: string) => ev.people.find((p) => p.id === id)!
+  const name = pixName(ev.people)
+  const rows = accountRows(ev.people, calc)
+  const pay = (t: Transfer) => {
+    const next = { ...ev, done: [...ev.done, t] }
+    saveEvent({ ...next, told: ev.told ?? { by: 'paid', transfers: agreed(settle(next, calc)) } })
+    close()
+  }
+  const sentPart = (t: Transfer) =>
+    settlement.done.reduce((s, d) => (d.from === t.from && d.to === t.to ? s + d.cents : s), 0)
+  const [query, setQuery] = useState('')
+  const found = query.trim() ? calc.bills.filter((b) => matches(query, billTexts(b.bill, ev.people))) : calc.bills
   const base = `#/e/${ev.id}`
   const close = () => setOpen(null)
 
-  const longest = Math.max(0, ...[...calc.people.values()].flatMap((t) => [t.paid, t.consumed, Math.abs(t.balance)]).map((c) => amount(c).length))
+  const longest = Math.max(0, ...rows.flatMap(({ totals: t }) => [t.paid, t.consumed, Math.abs(t.balance)]).map((c) => amount(c).length))
 
   const expenses = (
     <section class="pane" data-active={tab === 'gastos'} aria-label="Gastos">
+      {ev.bills.length >= SEARCH_FROM && (
+        <div>
+          <SearchInput label="Buscar gasto, item ou quem pagou" value={query} onChange={setQuery} />
+          <p class="hint" role="status">{query.trim() && (found.length
+            ? `${plural(found.length, 'gasto', 'gastos')}, ${money(found.reduce((s, b) => s + b.total, 0))}`
+            : 'Nenhum gasto com essa busca.')}</p>
+        </div>
+      )}
       {ev.bills.length === 0 ? (
         <div class="empty card">
           <h2>Nenhum gasto ainda</h2>
@@ -34,11 +59,11 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
         </div>
       ) : (
         <ul class="bills">
-          {[...calc.bills].reverse().map(({ bill, base: value, fee, total, paid }) => (
+          {[...found].reverse().map(({ bill, base: value, fee, total, paid }) => (
             <li key={bill.id}>
               <a href={`${base}/g/${bill.id}`}>
                 <span class="bill-main">
-                  <b>{bill.title}</b>
+                  <b>{billTitle(bill)}</b>
                   <small>{[...paid.keys()].map((id) => person(id).name).join(' e ')} {paid.size > 1 ? 'pagaram' : 'pagou'}, {dateLabel(bill.date)}
                     {bill.items.length > 1 && `, ${bill.items.length} itens`}</small>
                 </span>
@@ -65,13 +90,16 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
               {settlement.done.length > 0 && 'Os valores abaixo já descontam o que foi pago. '}
               Envie a imagem de novo para o grupo.</p>
             {changes.gone.length > 0 && (
-              <p>Não precisa mais: {changes.gone.map((t) => `${ev.people.find((p) => p.id === t.from)?.name ?? '?'} para ${ev.people.find((p) => p.id === t.to)?.name ?? '?'}, ${money(t.cents)}`).join('; ')}.</p>
+              <p>Não precisa mais: {changes.gone.map((t) => `${name(t.from)} para ${name(t.to)}, ${money(t.cents)}`).join('; ')}.</p>
             )}
-            <button type="button" class="link" onClick={() => saveEvent({ ...ev, told: told('sent') })}>Já avisei o grupo</button>
+            <button type="button" class="link" onClick={() => saveEvent({ ...ev, told: told() })}>Já avisei o grupo</button>
           </div>
         )}
         {settlement.pending.length === 0 && (
           <p class="settled">{calc.total === 0 ? 'Os Pix aparecem aqui quando houver gastos.' : 'Tudo certo, ninguém deve nada.'}</p>
+        )}
+        {calc.total === 0 && settlement.pending.length > 0 && (
+          <p class="settled">Ainda não há gastos. Por enquanto, o adiantamento voltaria para quem mandou.</p>
         )}
         <ul class="transfers">
           {settlement.pending.map((t) => {
@@ -79,10 +107,12 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
             return <li key={`${t.from}${t.to}`}>
               <button type="button" onClick={() => setOpen({ kind: 'transfer', t })}>
                 <Avatar person={person(t.from)} />
-                <span class="route"><b>{person(t.from).name}</b><Icon name="arrow" /><b>{person(t.to).name}</b></span>
+                <span class="route"><b>{name(t.from)}</b><Icon name="arrow" /><b>{name(t.to)}</b></span>
                 <span class="owed">
                   <strong>{money(t.cents)}</strong>
-                  {before !== undefined && <small>{before !== null ? `era ${money(before)}` : settlement.done.some((d) => d.from === t.from && d.to === t.to) ? 'a mais' : 'novo'}</small>}
+                  {before !== undefined
+                    ? <small>{before !== null ? `era ${money(before)}` : sentPart(t) ? 'a mais' : 'novo'}</small>
+                    : sentPart(t) > 0 && <small>já mandou {money(sentPart(t))}</small>}
                 </span>
               </button>
             </li>
@@ -91,13 +121,14 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
             <li key={`d${i}`} class="done">
               <span class="done-row">
                 <Icon name="check" />
-                <span class="route">{person(t.from).name}<Icon name="arrow" />{person(t.to).name}</span>
+                <span class="route">{name(t.from)}<Icon name="arrow" />{name(t.to)}</span>
                 <span>{money(t.cents)}</span>
                 <button type="button" class="link" onClick={() => saveEvent({ ...ev, done: ev.done.filter((_, k) => k !== i) })}>Desfazer</button>
               </span>
             </li>
           ))}
         </ul>
+        <button type="button" class="btn wide" onClick={() => setOpen({ kind: 'payment' })}>Registrar adiantamento ou Pix por fora</button>
         {calc.total > 0 && (
           <>
             <button type="button" class="btn primary wide" onClick={() => setOpen({ kind: 'share' })}><Icon name="share" /> Compartilhar</button>
@@ -107,7 +138,7 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
               {ev.mode === 'hub' ? (
                 <label class="inline">Quem centraliza
                   <select value={settlement.hubId} onChange={(e) => saveEvent({ ...ev, hubId: e.currentTarget.value })}>
-                    {ev.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    {units(ev.people).map((u) => <option key={u.head.id} value={u.head.id}>{name(u.head.id)}</option>)}
                   </select>
                 </label>
               ) : <p class="hint">Menor número possível de Pix. Quem tem a receber não precisa enviar nada.</p>}
@@ -122,11 +153,10 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
           <table class={longest > 8 ? 'long' : ''}>
             <thead><tr><th scope="col">Pessoa</th><th scope="col">Pagou</th><th scope="col">Consumiu</th><th scope="col">Saldo</th></tr></thead>
             <tbody>
-              {ev.people.map((p) => {
-                const t = calc.people.get(p.id)!
+              {rows.map(({ name: label, person: p, totals: t }) => {
                 return (
-                  <tr key={p.id}>
-                    <th scope="row">{p.name}</th><td>{amount(t.paid)}</td><td>{amount(t.consumed)}</td>
+                  <tr key={p?.id ?? label} class={p ? '' : 'together'}>
+                    <th scope="row">{label}</th><td>{amount(t.paid)}</td><td>{amount(t.consumed)}</td>
                     <td class={t.balance > 0 ? 'credit' : t.balance < 0 ? 'debit' : ''}>
                       {t.balance > 0 ? '+' : t.balance < 0 ? '−' : ''}{amount(Math.abs(t.balance))}
                     </td>
@@ -168,20 +198,22 @@ export function EventPage({ ev, tab }: { ev: EventData; tab: 'gastos' | 'resumo'
       <main class="panes">{expenses}{summary}</main>
 
       {open?.kind === 'share' && <ShareSheet ev={ev} calc={calc} settlement={settlement} onClose={close}
-        onSent={() => saveEvent({ ...ev, told: told('sent') })} />}
+        onSent={() => saveEvent({ ...ev, told: told() })} />}
       {open?.kind === 'event' && (
         <EventSheet event={ev} isNew={false} openPix={open.pix} onClose={close}
           onSave={(next) => { saveEvent(next); close() }}
           onDelete={() => setOpen({ kind: 'delete' })} />
       )}
       {open?.kind === 'delete' && (
-        <DeleteEventSheet ev={ev} onClose={close} onConfirm={() => { deleteEvent(ev.id); location.replace('#/') }} />
+        <DeleteEventSheet ev={ev} onClose={close} onConfirm={() => { deleteWithUndo(ev); location.replace('#/') }} />
       )}
       {open?.kind === 'transfer' && (
         <TransferSheet transfer={open.t} from={person(open.t.from)} to={person(open.t.to)} onClose={close}
+          fromName={name(open.t.from)} toName={name(open.t.to)}
           onAddPix={() => setOpen({ kind: 'event', pix: open.t.to })}
-          onDone={() => { saveEvent({ ...ev, done: [...ev.done, open.t], told: ev.told ?? told('paid') }); close() }} />
+          onPaid={(cents) => pay({ ...open.t, cents })} />
       )}
+      {open?.kind === 'payment' && <PaymentSheet ev={ev} onSave={pay} onClose={close} />}
     </div>
   )
 }

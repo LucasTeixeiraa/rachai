@@ -78,6 +78,8 @@ export function useEvents(): { events: EventData[]; saveError: boolean } {
   return { events, saveError }
 }
 
+export const getEvent = (id: string) => events.find((e) => e.id === id)
+
 export const newId = () => crypto.randomUUID().slice(0, 8)
 
 export function saveEvent(ev: EventData) {
@@ -130,6 +132,31 @@ export function writeDraft(eventId: string, billId: string, bill: Bill | null) {
 export function backupFile(): File {
   const body = JSON.stringify({ app: 'rachai', version: 1, events }, null, 1)
   return new File([body], `rachai-backup-${today()}.json`, { type: 'application/json' })
+}
+
+const BACKUP = 'rachai:backup'
+const backedUp = (): string[] => {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(BACKUP) ?? '[]')
+    return Array.isArray(ids) ? ids.filter((i) => typeof i === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** Eventos com gastos que nunca entraram em um backup. */
+export function withoutBackup(): EventData[] {
+  const ids = backedUp()
+  return events.filter((e) => e.bills.length > 0 && !ids.includes(e.id))
+}
+
+/** O backup foi salvo, ou a pessoa dispensou o lembrete: não insiste nos mesmos eventos. */
+export function markBackedUp() {
+  try {
+    localStorage.setItem(BACKUP, JSON.stringify(events.map((e) => e.id)))
+  } catch {
+    /* sem espaço: o lembrete volta na próxima vez */
+  }
 }
 
 /** Junta o backup com o que já existe. Em conflito, vale a versão mais recente. */

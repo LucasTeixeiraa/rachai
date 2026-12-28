@@ -6,30 +6,20 @@ Feito a partir das skills de avaliação (`.claude/skills`) em 28/12/2026. Esfor
 
 Imagem sem sobreposição, voltar do celular fecha o painel, aviso quando os valores mudam, letra grande e nomes longos sem rolagem lateral, "R$" junto do número, foco devolvido ao botão, região principal e botões de 44px. Cada item tem um teste em `qa/fluxos.mjs` ou uma medição em `qa/telas.mjs`. Também entrou a lixeira para excluir evento, com confirmação.
 
-## Etapa 2: lançar mais rápido
+## Etapa 2: lançar mais rápido (feita)
 
-Já feito: o próximo item aparece sozinho, os preenchidos recolhem em uma linha, "Salvar e lançar outro" emenda gastos e o rascunho é gravado na hora da digitação.
+O próximo item aparece sozinho, os preenchidos recolhem em uma linha, "Salvar e lançar outro" emenda gastos, o rascunho é gravado na hora da digitação, o item aparece no título da lista ("Uber: ida"), exclusões podem ser desfeitas por 10 segundos, há lembrete de backup por evento novo e busca de eventos (a partir de 5) e de gastos (a partir de 8).
 
-| # | Melhoria | Esforço |
-| --- | --- | --- |
-| 8 | Mostrar o item na lista de gastos, para distinguir "Uber: ida" de "Uber: volta" | P |
-| 10 | Desfazer depois de excluir | P |
-| 11 | Lembrar de salvar backup depois de um evento novo | P |
-| 12 | Busca de eventos e gastos | P |
+## Etapa 3: computador e tablet (feita)
 
-## Etapa 3: computador e tablet
-
-| # | Melhoria | Esforço |
-| --- | --- | --- |
-| 13 | Formulário em duas colunas: itens de um lado, taxa, pagamento e total do outro | M |
-| 14 | Cabeçalho até a borda no tablet e no celular deitado | P |
+Formulário em duas colunas a partir de 960px, com taxa, pagamento e total sempre à vista, e cabeçalho até as bordas no tablet e no celular deitado.
 
 ## Novas funcionalidades
 
+Já feitas: casal ou família com um Pix só, pagamento parcial e adiantamento ou Pix por fora.
+
 | # | Funcionalidade | Para que serve | Esforço |
 | --- | --- | --- | --- |
-| A | Casal ou família paga junto | Consumo separado, um Pix só. Diminui as transferências | M |
-| B | Pagamento parcial ou avulso | Registrar "mandou só R$ 100" ou um adiantamento | P |
 | C | Colar lista de itens | Colar "Pizza 45,90" em várias linhas cria os itens de uma vez | P |
 | D | Duplicar gasto | Uber, gasolina e pedágio repetidos | P |
 | E | Desconto ou cupom na conta | Repartido na proporção do consumo | P |

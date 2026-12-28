@@ -15,6 +15,8 @@ export interface Person {
   name: string
   color: number
   pix?: PixInfo
+  /** Casal ou família: quem faz e recebe o Pix por esta pessoa. O consumo continua separado. */
+  with?: string
 }
 
 /** Taxa ou gorjeta de uma conta: nenhuma, percentual, ou um valor fixo em centavos. */

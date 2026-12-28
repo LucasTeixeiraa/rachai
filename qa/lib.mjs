@@ -34,6 +34,7 @@ export function dados(tipo) {
   if (tipo === 'viagem') return [v]
   const nomes = ['Maria Fernanda Albuquerque', 'Wolfeschlegelsteinhausen', 'Zé', 'João Pedro', 'Ana', 'Bia', 'Caio', 'Duda', 'Edu', 'Fê', 'Gabi', 'Hugo', 'Iara', 'Lia']
   const people = nomes.map((name, i) => ({ id: `p${i}`, name, color: i }))
+  people[1].with = 'p0' // casal de nomes enormes
   const todos = Object.fromEntries(people.map((p) => [p.id, 1]))
   const bill = (i, title, cents, payers) => ({
     id: `x${i}`, title, date: '2026-09-10', fee: { kind: 'percent', percent: 12.5 }, payers,

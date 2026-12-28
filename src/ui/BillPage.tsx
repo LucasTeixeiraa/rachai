@@ -5,6 +5,7 @@ import { billProblem, calcBill } from '../core/split'
 import type { Bill, EventData, Fee, Item, Person } from '../core/types'
 import { newId, readDraft, writeDraft } from '../store'
 import { Avatar, DangerButton, Icon, MoneyInput, Segmented } from './kit'
+import { offerUndo } from './undo'
 
 const everyone = (people: Person[]) => Object.fromEntries(people.map((p) => [p.id, 1]))
 const newItem = (shares: Record<string, number>): Item => ({ id: newId(), name: '', cents: 0, hasFee: true, shares })
@@ -199,6 +200,8 @@ export function BillPage(props: {
   const anchor = useRef<{ el: HTMLElement; top: number } | null>(null)
   const opening = useRef(false)
   const titleFocus = useRef(false)
+  const dropUndo = useRef(() => {})
+  useLayoutEffect(() => () => dropUndo.current(), [])
 
   // Grava antes de pintar a tela: fechar o app logo após digitar não perde nada.
   useLayoutEffect(() => {
@@ -217,6 +220,11 @@ export function BillPage(props: {
   }
   const setItem = (id: string, part: Partial<Item>) =>
     setItems((items) => items.map((i) => (i.id === id ? { ...i, ...part } : i)))
+  const removeItem = (item: Item, at: number) => {
+    setItems((items) => items.filter((i) => i.id !== item.id))
+    dropUndo.current = offerUndo(`${item.name.trim() || 'Item'} removido.`, () =>
+      setItems((items) => [...items.slice(0, at), item, ...items.slice(at)]))
+  }
   const single = bill.items.filter((i) => !isBlank(i)).length <= 1
 
   // Ao recolher um item acima, a página encolhe. Rola a diferença para que o
@@ -260,6 +268,7 @@ export function BillPage(props: {
     then()
   }
   const reset = (b: Bill) => {
+    dropUndo.current()
     first.current = true
     finished.current = false
     setBill(start(b))
@@ -298,6 +307,7 @@ export function BillPage(props: {
       )}
       {launched && <p class="banner" role="status">{launched}</p>}
       <form key={formKey} onSubmit={(e) => { e.preventDefault(); save() }}>
+        <div class="col">
         <section class="card two">
           <label>O que foi
             <input value={bill.title} placeholder="Bar, Uber, mercado" autocomplete="off" enterkeyhint="next"
@@ -329,7 +339,7 @@ export function BillPage(props: {
                   <h2 tabIndex={-1}>{single ? 'Valor' : `Item ${n + 1}`}</h2>
                   {!single && (
                     <button type="button" class="icon-btn" aria-label={`Remover item ${n + 1}`}
-                      onClick={() => setItems((items) => items.filter((i) => i.id !== item.id))}><Icon name="close" /></button>
+                      onClick={() => removeItem(item, n)}><Icon name="close" /></button>
                   )}
                 </div>
               )}
@@ -354,6 +364,8 @@ export function BillPage(props: {
           )
         })}
 
+        </div>
+        <div class="col side">
         <FeeField fee={bill.fee} onChange={(fee) => set({ fee })} />
         <Payers people={ev.people} bill={bill} total={calc.total} onChange={(payers) => set({ payers })} />
 
@@ -370,6 +382,7 @@ export function BillPage(props: {
             <button class="btn primary">Salvar</button>
           </div>
         </footer>
+        </div>
       </form>
       </main>
     </div>

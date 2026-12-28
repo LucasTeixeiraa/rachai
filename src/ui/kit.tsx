@@ -30,6 +30,7 @@ const PATHS = {
   arrow: 'M4 12h15M13 6l6 6-6 6',
   share: 'M12 15V4M8 8l4-4 4 4M5 13v6h14v-6',
   edit: 'M4 20l1-4L16 5l3 3L8 19z',
+  search: 'M11 5a6 6 0 1 0 0 12a6 6 0 0 0 0-12M15.500 15.500L20 20',
   trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
 }
 export const Icon = ({ name }: { name: keyof typeof PATHS }) => (
@@ -37,13 +38,15 @@ export const Icon = ({ name }: { name: keyof typeof PATHS }) => (
 )
 
 export function MoneyInput(props: {
-  value: Cents; onChange: (c: Cents) => void; label: string; id?: string; onKeyDown?: (e: KeyboardEvent) => void
+  value: Cents; onChange: (c: Cents) => void; label: string; id?: string; autoFocus?: boolean; onKeyDown?: (e: KeyboardEvent) => void
 }) {
+  const ref = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => { if (props.autoFocus) ref.current!.focus() }, [])
   return (
     <span class="money-input">
       <span aria-hidden="true">R$</span>
       <input
-        id={props.id} type="text" inputMode="numeric" autocomplete="off" aria-label={props.label}
+        ref={ref} id={props.id} type="text" inputMode="numeric" autocomplete="off" aria-label={props.label}
         enterkeyhint="next" onKeyDown={props.onKeyDown}
         placeholder="0,00" value={props.value ? amount(props.value) : ''}
         onInput={(e) => {
@@ -56,6 +59,14 @@ export function MoneyInput(props: {
     </span>
   )
 }
+
+export const SearchInput = (props: { label: string; value: string; onChange: (v: string) => void }) => (
+  <label class="search">
+    <Icon name="search" />
+    <input type="search" value={props.value} placeholder={props.label} aria-label={props.label} autocomplete="off"
+      enterkeyhint="search" onInput={(e) => props.onChange(e.currentTarget.value)} />
+  </label>
+)
 
 export function Segmented<T extends string>(props: {
   label: string; value: T; options: [T, string][]; onChange: (v: T) => void

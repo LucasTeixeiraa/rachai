@@ -1,3 +1,4 @@
+import { headOf } from './groups'
 import type { Cents, EventData, Transfer } from './types'
 import type { EventCalc } from './split'
 
@@ -95,39 +96,43 @@ export interface Settlement {
   hubId?: string
 }
 
-const same = (a: Transfer, b: Transfer) =>
-  a.from === b.from && a.to === b.to && a.cents === b.cents
+type SettleInput = Pick<EventData, 'mode' | 'hubId' | 'done'> & Partial<Pick<EventData, 'people'>>
 
-export function settle(ev: Pick<EventData, 'mode' | 'hubId' | 'done'>, calc: EventCalc): Settlement {
-  const plan = (balances: Balance[]) =>
-    ev.mode === 'hub' ? settleHub(balances, ev.hubId) : settleDirect(balances)
-  const gross: Balance[] = [...calc.people].map(([id, t]) => [id, t.balance])
-  const hubId =
-    ev.mode === 'hub'
-      ? ev.hubId && calc.people.has(ev.hubId)
-        ? ev.hubId
-        : defaultHub(gross)
-      : undefined
+/** Desconta do plano o que já foi pago. Nulo se algum pagamento não couber no plano. */
+function subtract(plan: Transfer[], done: Transfer[]): Transfer[] | null {
+  const left = plan.map((t) => ({ ...t }))
+  for (const d of done) {
+    const t = left.find((p) => p.from === d.from && p.to === d.to && p.cents >= d.cents)
+    if (!t) return null
+    t.cents -= d.cents
+  }
+  return left.filter((t) => t.cents > 0)
+}
 
-  // Enquanto os Pix feitos são exatamente os do plano, o restante não muda:
-  // ninguém que já recebeu a mensagem vê seu valor trocar.
-  const pending = plan(gross)
-  const matched = ev.done.every((d) => {
-    const at = pending.findIndex((p) => same(p, d))
-    if (at >= 0) pending.splice(at, 1)
-    return at >= 0
-  })
-  if (matched) return { pending, done: ev.done, hubId }
+export function settle(ev: SettleInput, calc: EventCalc): Settlement {
+  // Quem paga junto entra na compensação como um só.
+  const head = headOf(ev.people ?? [])
+  const sums = new Map<string, Cents>()
+  for (const [id, t] of calc.people) sums.set(head(id), (sums.get(head(id)) ?? 0) + t.balance)
+  const gross: Balance[] = [...sums]
+  const done = ev.done
+    .map((d) => ({ ...d, from: head(d.from), to: head(d.to) }))
+    .filter((d) => d.from !== d.to)
+  const chosen = ev.hubId && head(ev.hubId)
+  const hubId = ev.mode === 'hub' ? (chosen && sums.has(chosen) ? chosen : defaultHub(gross)) : undefined
+  const plan = (balances: Balance[]) => (ev.mode === 'hub' ? settleHub(balances, hubId) : settleDirect(balances))
 
-  // Um gasto mudou depois de um Pix feito: desconta o que já foi pago e recalcula.
+  // Enquanto os Pix feitos, inteiros ou em parte, cabem no plano, o restante não
+  // muda: ninguém que já recebeu a mensagem vê seu valor trocar.
+  const pending = subtract(plan(gross), done)
+  if (pending) return { pending, done: ev.done, hubId }
+
+  // Um gasto mudou depois de um Pix feito, ou houve um pagamento avulso:
+  // desconta o que já foi pago e recalcula.
   const net = new Map(gross)
-  for (const d of ev.done) {
+  for (const d of done) {
     if (net.has(d.from)) net.set(d.from, net.get(d.from)! + d.cents)
     if (net.has(d.to)) net.set(d.to, net.get(d.to)! - d.cents)
   }
-  return {
-    pending: ev.mode === 'hub' ? settleHub([...net], hubId) : settleDirect([...net]),
-    done: ev.done,
-    hubId,
-  }
+  return { pending: plan([...net]), done: ev.done, hubId }
 }

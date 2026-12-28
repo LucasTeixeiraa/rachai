@@ -3,11 +3,12 @@ import '@fontsource-variable/gabarito/index.css'
 import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Bill } from './core/types'
-import { saveEvent, useEvents } from './store'
+import { getEvent, saveEvent, useEvents } from './store'
 import './style.css'
 import { BillPage } from './ui/BillPage'
 import { EventPage } from './ui/EventPage'
 import { Home } from './ui/Home'
+import { offerUndo, UndoToast } from './ui/undo'
 
 function useRoute(): string[] {
   const read = () => location.hash.replace(/^#\/?/, '').split('/')
@@ -18,6 +19,20 @@ function useRoute(): string[] {
     return () => removeEventListener('hashchange', l)
   }, [])
   return route
+}
+
+function deleteBill(eventId: string, bill: Bill) {
+  const ev = getEvent(eventId)!
+  const at = ev.bills.findIndex((b) => b.id === bill.id)
+  saveEvent({ ...ev, bills: ev.bills.filter((b) => b.id !== bill.id) })
+  offerUndo('Gasto excluído.', () => {
+    const now = getEvent(eventId)
+    if (!now) return
+    // Se alguém saiu do evento nesse meio-tempo, o gasto não tem mais como voltar.
+    const ids = [...bill.payers.map((p) => p.personId), ...bill.items.flatMap((i) => Object.keys(i.shares))]
+    if (!ids.every((id) => now.people.some((p) => p.id === id))) return
+    saveEvent({ ...now, bills: [...now.bills.slice(0, at), bill, ...now.bills.slice(at)] })
+  })
 }
 
 function App() {
@@ -35,13 +50,14 @@ function App() {
     }
     view = (
       <BillPage key={billId ?? 'novo'} ev={ev} billId={billId} onSave={save} onBack={leave}
-        onDelete={() => { saveEvent({ ...ev, bills: ev.bills.filter((b) => b.id !== billId) }); leave() }} />
+        onDelete={() => { deleteBill(ev.id, ev.bills.find((b) => b.id === billId)!); leave() }} />
     )
   } else if (ev) view = <EventPage key={ev.id} ev={ev} tab={page === 'resumo' ? 'resumo' : 'gastos'} />
   return (
     <>
       {saveError && <p class="banner bad">Não deu para salvar neste navegador. Libere espaço ou saia do modo anônimo antes de continuar.</p>}
       {view}
+      <UndoToast />
     </>
   )
 }

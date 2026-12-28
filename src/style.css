@@ -36,7 +36,7 @@ small { font-size: .85rem; color: var(--soft); }
 .warn, .error { color: var(--debit); }
 .ok { color: var(--credit); }
 .error { font-weight: 600; font-size: .95rem; }
-.error:empty, .notice:empty { display: none; }
+.error:empty, .notice:empty, .hint:empty { display: none; }
 .notice { font-weight: 600; margin-top: .75rem; text-align: center; }
 .center { text-align: center; }
 .banner { background: var(--tint); padding: .75rem 1rem; border-radius: 12px; margin-bottom: .75rem; font-size: .95rem; }
@@ -85,6 +85,13 @@ label > input:not([type=checkbox]), label > select { margin-top: .3rem; display:
 .chip.person { padding-left: .5rem; }
 .chip, .share, .share-name { max-width: 100%; min-width: 0; text-align: left; overflow-wrap: anywhere; }
 .chip.on { background: var(--tint); border-color: var(--petrol); }
+
+.search { position: relative; display: block; }
+.search .icon { position: absolute; left: .8rem; top: 50%; transform: translateY(-50%); }
+.search > input:not([type=checkbox]) { margin: 0; padding-left: 2.6rem; background: var(--card); }
+.toast-area { position: fixed; z-index: 1; inset: auto 1rem calc(5.5rem + env(safe-area-inset-bottom)); display: flex; justify-content: center; pointer-events: none; }
+html:has(.save-bar) .toast-area { bottom: calc(9rem + env(safe-area-inset-bottom)); }
+.toast { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; max-width: 100%; padding: .2rem .6rem .2rem 1.1rem; border-radius: 12px; background: var(--ink); color: var(--bg); font-weight: 600; overflow-wrap: anywhere; pointer-events: auto; box-shadow: 0 4px 14px #0005; }
 
 /* Início */
 .brand { display: flex; align-items: center; gap: 1rem; padding: 2rem 0 1.5rem; }
@@ -143,6 +150,7 @@ label > input:not([type=checkbox]), label > select { margin-top: .3rem; display:
 .route { flex: 1 1 7rem; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .4rem; overflow-wrap: anywhere; }
 .route .icon { width: 1.1em; color: var(--soft); }
 .done-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 .6rem; padding: 0 .6rem; color: var(--soft); }
+.transfers + .btn.wide { margin-bottom: .5rem; }
 .done-row > .icon { color: var(--credit); }
 .settled { color: var(--soft); margin-bottom: .75rem; }
 .mode { margin-top: 1rem; padding-top: 1rem; border-top: 1.5px solid var(--line); }
@@ -154,6 +162,9 @@ th, td { padding: .6rem 0 .6rem .5rem; text-align: right; border-bottom: 1.5px s
 th:first-child { text-align: left; padding-left: 0; overflow-wrap: anywhere; }
 thead th { font-size: .82rem; color: var(--soft); font-weight: 600; padding-top: 0; }
 tbody th { font-weight: 600; }
+.together :is(th, td) { background: var(--tint); font-weight: 700; }
+.together th:first-child { padding-left: .5rem; }
+.together td:last-child { padding-right: .5rem; }
 td:last-child { font-weight: 700; }
 /* Sem espaço para quatro colunas, o nome vai para uma linha só dele. */
 .accounts { container-type: inline-size; }
@@ -177,6 +188,7 @@ td:last-child { font-weight: 700; }
 .bar { display: flex; align-items: center; gap: .25rem; padding: .6rem 0; margin-left: -.6rem; }
 .bar h1 { font-size: 1.35rem; }
 .bill-page form { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; overflow-anchor: none; }
+.bill-page .col { display: contents; }
 .bill-page .card > h2 { margin-bottom: .75rem; }
 .item .row-between { min-height: 44px; }
 .consumers { margin-top: .4rem; }
@@ -222,9 +234,18 @@ td:last-child { font-weight: 700; }
 .field { margin-bottom: 1rem; }
 .field .label { display: block; margin-bottom: .35rem; }
 .people-edit { display: grid; gap: .5rem; }
+.halves { display: flex; flex-wrap: wrap; gap: .75rem; margin: .75rem 0; }
+.halves > * { flex: 1 1 9rem; min-width: 0; }
+.group-row { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .75rem; margin-bottom: .5rem; padding: .4rem .4rem .4rem .85rem; border: 1.5px solid var(--line); border-radius: 12px; }
+.group-row b { flex: 1 1 7rem; min-width: 0; overflow-wrap: anywhere; }
+.group-row .inline { flex: 1 1 10rem; min-width: 0; margin: 0; }
+.group-row select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.group-pick .chips { margin-top: .5rem; }
+.part { margin-top: 1rem; }
+.part .money-input { flex: 1 1 9rem; }
 .person-row, .add-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .person-row input { flex: 1 1 6rem !important; width: auto !important; }
-.add-row input { flex: 1 1 11rem !important; width: auto !important; }
+.add-row > input { flex: 1 1 11rem !important; width: auto !important; }
 .add-row { margin: .6rem 0; }
 .add-row .btn { flex: 0 1 auto; }
 .pix-fields { display: flex; flex-wrap: wrap; gap: .6rem; padding: .75rem; margin-top: .5rem; border: 1.5px solid var(--line); border-radius: 12px; }
@@ -248,13 +269,28 @@ td:last-child { font-weight: 700; }
 }
 /* Campo alcançado pelo teclado não fica escondido atrás da barra de salvar. */
 html:has(.save-bar) { scroll-padding-bottom: 10rem; }
+/* Tablet e celular deitado: a faixa verde vai até as bordas. */
+@media (min-width: 640px) {
+  .event-page { max-width: none; }
+  .hero { padding-inline: max(1rem, calc(50vw - 304px)); }
+  .panes { max-width: 640px; margin: 0 auto; }
+}
 @media (max-width: 380px) {
   .totals { column-gap: .9rem; }
   .totals .grand dd { font-size: 1.35rem; }
 }
 /* No computador, gastos e resumo ficam lado a lado. */
 @media (min-width: 960px) {
-  .event-page { max-width: none; }
+  .bill-page { max-width: 1072px; }
+  .bill-page form { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.25rem; align-items: start; }
+  .bill-page .col { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  /* Taxa, pagamento e total ficam à vista enquanto os itens rolam. */
+  .bill-page .side { position: sticky; top: 0; max-height: 100dvh; overflow-y: auto; padding: 4px 4px 0; margin: -4px -4px 0; }
+  .side .save-row { flex-wrap: wrap; }
+  .side .save-total { flex: 1 0 100%; }
+  .side .save-row .btn { flex: 1 1 auto; }
+  html:has(.save-bar) { scroll-padding-bottom: 0; }
+  html:has(.save-bar) .toast-area { bottom: 1.5rem; }
   .hero { padding-inline: max(1rem, calc(50vw - 520px)); padding-bottom: .5rem; }
   .tabs { display: none; }
   .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; max-width: 1072px; margin: 0 auto; }

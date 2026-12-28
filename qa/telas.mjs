@@ -34,7 +34,10 @@ const TELAS = {
       await p.reload()
     },
   },
-  pessoas: { abre: async (p) => { await p.goto(`${app.url}#/e/${id}`); await botao(p, 'Editar evento e pessoas'); await p.getByRole('button', { name: 'Pix' }).first().click() } },
+  casal: { abre: async (p) => { await p.goto(`${app.url}#/e/${id}`); await botao(p, 'Editar evento e pessoas'); await botao(p, 'Juntar quem paga junto'); await p.locator('.group-pick .chip').first().click(); await p.locator('.group-pick').scrollIntoViewIfNeeded() } },
+  adiantamento: { abre: async (p) => { await p.goto(`${app.url}#/e/${id}/resumo`); await botao(p, 'Registrar adiantamento') } },
+  'parte-paga': { abre: async (p) => { await p.goto(`${app.url}#/e/${id}/resumo`); await p.locator('.transfers button').first().click(); await botao(p, 'Pagou só uma parte'); await p.getByLabel('Quanto já foi pago').fill('10000'); await p.locator('.part').scrollIntoViewIfNeeded() } },
+  pessoas: { abre: async (p) => { await p.goto(`${app.url}#/e/${id}`); await botao(p, 'Editar evento e pessoas'); await p.getByRole('dialog').getByRole('button', { name: 'Pix' }).first().click() } },
   gastos: { abre: (p) => p.goto(`${app.url}#/e/${id}`) },
   'novo-gasto': {
     abre: async (p) => {

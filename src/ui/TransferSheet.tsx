@@ -1,9 +1,9 @@
-import { useMemo } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import { encode } from 'uqr'
 import { money } from '../core/format'
 import { displayKey, isValidKey, pixCode } from '../core/pix'
 import type { Person, Transfer } from '../core/types'
-import { Avatar, copyText, Icon, Sheet, useNotice } from './kit'
+import { Avatar, copyText, Icon, MoneyInput, Sheet, useNotice } from './kit'
 
 function QrCode({ text }: { text: string }) {
   const { data, size } = useMemo(() => encode(text, { ecc: 'M', border: 3 }), [text])
@@ -16,16 +16,18 @@ function QrCode({ text }: { text: string }) {
 }
 
 export function TransferSheet(props: {
-  transfer: Transfer; from: Person; to: Person; onDone: () => void; onAddPix: () => void; onClose: () => void
+  transfer: Transfer; from: Person; to: Person; fromName: string; toName: string
+  onPaid: (cents: number) => void; onAddPix: () => void; onClose: () => void
 }) {
   const { transfer, from, to } = props
   const [notice, notify] = useNotice()
+  const [part, setPart] = useState<number | null>(null)
   const pix = to.pix && isValidKey(to.pix) ? to.pix : null
   const code = pix && pixCode(pix, to.name, transfer.cents)
   const copy = async (text: string, ok: string) => notify((await copyText(text)) ? ok : 'Não deu para copiar.')
 
   return (
-    <Sheet title={`${from.name} paga ${to.name}`} onClose={props.onClose}>
+    <Sheet title={`${props.fromName} ${props.fromName === from.name ? 'paga' : 'pagam'} ${props.toName}`} onClose={props.onClose}>
       <div class="transfer-hero">
         <Avatar person={from} /><Icon name="arrow" /><Avatar person={to} />
         <strong>{money(transfer.cents)}</strong>
@@ -33,7 +35,7 @@ export function TransferSheet(props: {
       {code && pix ? (
         <>
           <QrCode text={code} />
-          <p class="center">Chave: {displayKey(pix)}</p>
+          <p class="center">Chave{props.toName !== to.name && ` de ${to.name}`}: {displayKey(pix)}</p>
           <div class="actions">
             <button type="button" class="btn primary" onClick={() => copy(code, 'Código copiado.')}>Copiar Pix copia e cola</button>
             <button type="button" class="btn" onClick={() => copy(displayKey(pix), 'Chave copiada.')}>Copiar só a chave</button>
@@ -45,7 +47,25 @@ export function TransferSheet(props: {
           <button type="button" class="btn" onClick={props.onAddPix}>Cadastrar chave</button>
         </div>
       )}
-      <button type="button" class="btn wide" onClick={props.onDone}><Icon name="check" /> Marcar como pago</button>
+      {part === null ? (
+        <div class="actions">
+          <button type="button" class="btn" onClick={() => props.onPaid(transfer.cents)}><Icon name="check" /> Marcar como pago</button>
+          <button type="button" class="btn" onClick={() => setPart(0)}>Pagou só uma parte</button>
+        </div>
+      ) : (
+        <form class="part" onSubmit={(e) => { e.preventDefault(); if (part) props.onPaid(part) }}>
+          <span class="label">Quanto já foi pago</span>
+          <div class="add-row">
+            <MoneyInput label="Quanto já foi pago" value={part} onChange={setPart} autoFocus />
+            <button class="btn primary" disabled={!part}>Registrar</button>
+          </div>
+          {part > 0 && (
+            <p class="hint">{part < transfer.cents ? `Ficam faltando ${money(transfer.cents - part)}.`
+              : part === transfer.cents ? 'É o valor todo: o Pix fica quitado.'
+              : `São ${money(part - transfer.cents)} a mais. A diferença volta para ${props.fromName} na divisão.`}</p>
+          )}
+        </form>
+      )}
       <p class="notice" role="status">{notice}</p>
     </Sheet>
   )

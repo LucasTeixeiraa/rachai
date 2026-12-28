@@ -1,7 +1,9 @@
 import { useState } from 'preact/hooks'
+import { join, split } from '../core/groups'
 import { isValidKey, PIX_TYPES } from '../core/pix'
 import type { EventData, Person, PixInfo } from '../core/types'
 import { knownPeople, newId } from '../store'
+import { Groups } from './Groups'
 import { Avatar, COLORS, Icon, Sheet } from './kit'
 
 function PixFields({ person, onChange }: { person: Person; onChange: (pix?: PixInfo) => void }) {
@@ -40,6 +42,7 @@ export function EventSheet(props: {
   const [name, setName] = useState('')
   const [pixOpen, setPixOpen] = useState(props.openPix)
   const [error, setError] = useState('')
+  const [picking, setPicking] = useState<string[] | null>(null)
   const has = (n: string) => ev.people.some((p) => p.name.toLowerCase() === n.toLowerCase())
   const suggestions = knownPeople().filter((p) => !has(p.name)).slice(0, 12)
 
@@ -63,7 +66,10 @@ export function EventSheet(props: {
     const used = ev.bills.some((b) => b.payers.some((x) => x.personId === p.id) || b.items.some((i) => i.shares[p.id])) ||
       ev.done.some((t) => t.from === p.id || t.to === p.id)
     if (used) return setError(`${p.name} já aparece em gastos. Tire a pessoa dos gastos antes de remover.`)
-    setEv({ ...ev, people: ev.people.filter((x) => x.id !== p.id), hubId: ev.hubId === p.id ? undefined : ev.hubId })
+    setPicking(picking?.filter((id) => id !== p.id) ?? null)
+    // Quem dependia desta pessoa para o Pix volta a acertar sozinho.
+    const people = ev.people.some((x) => x.with === p.id) ? split(ev.people, p.id) : ev.people
+    setEv({ ...ev, people: people.filter((x) => x.id !== p.id), hubId: ev.hubId === p.id ? undefined : ev.hubId })
   }
   const save = () => {
     const next = withTyped(ev)
@@ -72,9 +78,11 @@ export function EventSheet(props: {
     if (names.some((n) => !n)) return setError('Há uma pessoa sem nome.')
     if (new Set(names).size < names.length) return setError('Há duas pessoas com o mesmo nome.')
     if (next.people.length < 2) return setError('Adicione pelo menos duas pessoas.')
+    // Marcou o casal e salvou sem tocar em "Juntar": a intenção é a mesma.
+    const people = picking && picking.length > 1 ? join(next.people, picking) : next.people
     props.onSave({
       ...next, name: next.name.trim(),
-      people: next.people.map((p) => ({ ...p, name: p.name.trim(), pix: p.pix?.key.trim() ? p.pix : undefined })),
+      people: people.map((p) => ({ ...p, name: p.name.trim(), pix: p.pix?.key.trim() ? p.pix : undefined })),
     })
   }
 
@@ -120,6 +128,7 @@ export function EventSheet(props: {
             ))}
           </div>
         )}
+        <Groups people={ev.people} picking={picking} onPick={setPicking} onChange={(people) => setEv({ ...ev, people })} />
         <p class="error" role="alert">{error}</p>
         <button class="btn primary wide">{props.isNew ? 'Criar evento' : 'Salvar'}</button>
       </form>

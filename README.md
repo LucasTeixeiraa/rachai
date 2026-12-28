@@ -12,8 +12,9 @@ Lance os gastos do grupo e descubra quem manda Pix para quem, com o menor númer
 - **Gastos** com um ou vários itens. Em cada item você marca quem consumiu, em partes iguais ou diferentes (2x, 3x).
 - **Taxa ou gorjeta** em percentual, em valor fixo ou sem taxa. Dá para tirar itens da taxa, como o couvert. O app sempre mostra o valor, a taxa e o total.
 - **Um ou vários pagadores** na mesma conta, com conferência da soma.
+- **Casal ou família** consome separado e acerta com um Pix só.
 - **Compensação** em dois modos: pagar direto a quem recebe ou centralizar em uma pessoa.
-- **Pix** com QR code e copia e cola já com o valor.
+- **Pix** com QR code e copia e cola já com o valor. Dá para registrar só uma parte paga, um adiantamento ou um Pix por fora.
 - **Compartilhar** por imagem no WhatsApp: resumo ou prestação de contas detalhada, com ou sem chave Pix.
 
 ## Instalar
